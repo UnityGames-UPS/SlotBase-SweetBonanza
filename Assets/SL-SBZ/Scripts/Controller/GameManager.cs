@@ -452,10 +452,10 @@ namespace SweetBonanza.Controller
                     winSymbol = w.Symbol;
                     winCount = w.Count;
                     winPayout = w.WinAmount;
-                    payDetail = $"{w.Count}X {w.Symbol.ToString().ToUpperInvariant()} PAYS {w.WinAmount:F2}";
+                    payDetail = $"{w.Count}X {w.Symbol.ToString().ToUpperInvariant()} PAYS {SpriteTextUtility.FormatAmount(w.WinAmount)}";
                 }
 
-                SetStatusMessage($"TUMBLE #{i + 1} WIN: {step.StepWinAmount:F2}");
+                SetStatusMessage($"TUMBLE #{i + 1} WIN: {SpriteTextUtility.FormatAmount(step.StepWinAmount)}");
 
                 if (session.IsInFreeSpins && rollingTumbleWin > 0)
                 {
@@ -507,13 +507,20 @@ namespace SweetBonanza.Controller
                 bool showIntro = PlayerPrefs.GetInt("settings_intro_screen", 1) == 1;
                 if (showIntro)
                 {
+                    // Let the buttons slide out and the slot centre first, then open the intro over the grid.
+                    yield return Wait06;
                     uiManager.ShowFreeSpinsIntro(session.TotalFreeSpinsAwarded);
                     yield return Wait20;
                 }
             }
             else if (session.IsInFreeSpins)
             {
-                if (AdvanceFreeSpins(result)) yield return Wait20;
+                if (AdvanceFreeSpins(result))
+                {
+                    // Back to day only after the outro is gone, so the buttons and slot slide back in view.
+                    while (uiManager.IsFreeSpinsOutroOpen) yield return null;
+                    mainView.SetFreeSpinsDisplay(false, 0);
+                }
             }
 
             if (result.FinalWinAmount > 0)
@@ -590,9 +597,11 @@ namespace SweetBonanza.Controller
             }
             session.AccumulatedFreeSpinsWin += result.FinalWinAmount;
             session.RemainingFreeSpins = result.RemainingFreeSpins;
-            mainView.SetFreeSpinsDisplay(session.RemainingFreeSpins > 0, session.RemainingFreeSpins);
-
-            if (session.RemainingFreeSpins > 0) return false;
+            if (session.RemainingFreeSpins > 0)
+            {
+                mainView.SetFreeSpinsDisplay(true, session.RemainingFreeSpins);
+                return false;
+            }
 
             session.IsInFreeSpins = false;
             AudioManager.Instance?.StopFeatureBg();

@@ -8389,6 +8389,8 @@ MonoBehaviour:
   introModalBox: {fileID: 1219561158}
   introBadgeTransform: {fileID: 163452869}
   introPressGroup: {fileID: 525468622}
+  introHeadingImage: {fileID: 1870282747}
+  introFreeSpinsTextImage: {fileID: 963620739}
   introStarBig1: {fileID: 856744825}
   introStarBig2: {fileID: 1812219299}
   introStarSmall1: {fileID: 685607013}

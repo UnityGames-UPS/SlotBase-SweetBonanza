@@ -11,7 +11,6 @@ namespace SweetBonanza.View
     /// </summary>
     internal static class SpriteTextUtility
     {
-        private const string DollarSprite = "<sprite=11>";
         private const string DotSprite = "<sprite=10>";
         private const string XSprite = "<sprite name=\"x\">";
         private static readonly string[] DigitSprites =
@@ -41,21 +40,21 @@ namespace SweetBonanza.View
         /// Formats an amount into TMP sprite index tags (<sprite=0>..<sprite=11>).
         /// If targetText has no spriteAsset assigned, falls back to plain numeric string.
         /// </summary>
-        internal static string FormatWithSpriteAsset(double amount, TMP_Text targetText, bool includeDollar = false, bool forceTwoDecimals = true)
+        /// <summary>Amount as plain text: decimals only when there are real digits (24 -> "24", 2.5 -> "2.5", 1.25 -> "1.25").</summary>
+        internal static string FormatAmount(double amount)
+        {
+            if (amount < 0) amount = 0;
+            return amount.ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        internal static string FormatWithSpriteAsset(double amount, TMP_Text targetText)
         {
             if (targetText != null && targetText.spriteAsset == null)
             {
-                if (amount < 0) amount = 0;
-                string prefix = includeDollar ? "$" : "";
-                string num = forceTwoDecimals
-                    ? amount.ToString("0.00", CultureInfo.InvariantCulture)
-                    : ((Math.Abs(amount - Math.Round(amount)) < 0.001)
-                        ? ((long)Math.Round(amount)).ToString(CultureInfo.InvariantCulture)
-                        : amount.ToString("0.00", CultureInfo.InvariantCulture));
-                return prefix + num;
+                return FormatAmount(amount);
             }
 
-            return FormatSpriteAmount(amount, forceTwoDecimals, includeDollar);
+            return FormatSpriteAmount(amount);
         }
 
         /// <summary>
@@ -90,40 +89,27 @@ namespace SweetBonanza.View
         /// <summary>
         /// Formats an amount into sprite index tags.
         /// </summary>
-        private static string FormatSpriteAmount(double amount, bool forceTwoDecimals = true, bool includeDollar = false)
+        private static string FormatSpriteAmount(double amount)
         {
-            if (amount < 0) amount = 0;
-
-            string formatted = forceTwoDecimals
-                ? amount.ToString("0.00", CultureInfo.InvariantCulture)
-                : ((Math.Abs(amount - Math.Round(amount)) < 0.001)
-                    ? ((long)Math.Round(amount)).ToString(CultureInfo.InvariantCulture)
-                    : amount.ToString("0.00", CultureInfo.InvariantCulture));
-
             SharedBuilder.Clear();
-            if (includeDollar)
-            {
-                SharedBuilder.Append(DollarSprite);
-            }
-
-            AppendSpriteChars(SharedBuilder, formatted, includeDot: true);
+            AppendSpriteChars(SharedBuilder, FormatAmount(amount), includeDot: true);
             return SharedBuilder.ToString();
         }
 
         /// <summary>
         /// Formats top tumble win text.
         /// </summary>
-        internal static string FormatTopTumbleWin(double amount, TMP_Text targetText = null, bool forceTwoDecimals = true)
+        internal static string FormatTopTumbleWin(double amount, TMP_Text targetText = null)
         {
-            return FormatWithSpriteAsset(amount, targetText, includeDollar: false, forceTwoDecimals: forceTwoDecimals);
+            return FormatWithSpriteAsset(amount, targetText);
         }
 
         /// <summary>
-        /// Formats formula display: "[BaseWin] x [RunningMultiplier]" (e.g. "5.00 x 30").
+        /// Formats formula display: "[BaseWin] x [RunningMultiplier]" (e.g. "5 x 30").
         /// </summary>
         internal static string FormatTopTumbleWinFormula(double baseWin, int runningMultiplier, TMP_Text targetText = null)
         {
-            string winStr = FormatTopTumbleWin(baseWin, targetText, forceTwoDecimals: true);
+            string winStr = FormatTopTumbleWin(baseWin, targetText);
             string multDigits = FormatCountWithSpriteAsset(runningMultiplier, targetText);
             return $"{winStr} <sprite name=\"x\"> {multDigits}";
         }

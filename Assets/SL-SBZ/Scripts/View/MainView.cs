@@ -384,7 +384,7 @@ namespace SweetBonanza.View
             if (tumbleWin > 0)
             {
                 winCountObj.SetActive(true);
-                winCountText.text = $"{tumbleWin:F2}";
+                winCountText.text = SpriteTextUtility.FormatAmount(tumbleWin);
                 freeSpinsBadge.SetActive(false);
             }
 
@@ -401,7 +401,7 @@ namespace SweetBonanza.View
                 payoutMultiplierLabel.text = SpriteTextUtility.FormatWithSpriteAsset(payout, payoutMultiplierLabel);
 
                 if (totalWinText != null && !string.IsNullOrEmpty(detail))
-                    totalWinText.text = $"<color=#F1C40F>WIN</color> {tumbleWin:F2}\n<size=65%>{detail}</size>";
+                    totalWinText.text = $"<color=#F1C40F>WIN</color> {SpriteTextUtility.FormatAmount(tumbleWin)}\n<size=65%>{detail}</size>";
             }
             else if (tumbleWin > 0)
             {
@@ -411,7 +411,7 @@ namespace SweetBonanza.View
                 freeSpinsBadge.SetActive(false);
                 autoSpinCountObj.SetActive(false);
 
-                if (totalWinText != null) totalWinText.text = $"<color=#F1C40F>WIN</color> {tumbleWin:F2}";
+                if (totalWinText != null) totalWinText.text = $"<color=#F1C40F>WIN</color> {SpriteTextUtility.FormatAmount(tumbleWin)}";
             }
             else
             {
@@ -430,8 +430,8 @@ namespace SweetBonanza.View
                 lastTotalWinDisplayed = targetWin;
                 // Final round win: show winCountObj cleanly in the center
                 winCountObj.SetActive(true);
-                winCountText.text = $"{targetWin:F2}";
-                if (totalWinText != null) totalWinText.text = $"<color=#F1C40F>WIN</color> {targetWin:F2}";
+                winCountText.text = SpriteTextUtility.FormatAmount(targetWin);
+                if (totalWinText != null) totalWinText.text = $"<color=#F1C40F>WIN</color> {SpriteTextUtility.FormatAmount(targetWin)}";
 
                 payoutMultiplayerObj.SetActive(false);
                 spinInstructionObj.SetActive(false);
@@ -445,7 +445,7 @@ namespace SweetBonanza.View
                 {
                     lastTotalWinDisplayed = 0;
                     winCountObj.SetActive(false);
-                    if (totalWinText != null) totalWinText.text = "0.00";
+                    if (totalWinText != null) totalWinText.text = "0";
 
                     payoutMultiplayerObj.SetActive(false);
                     UpdateSpinsBadge();

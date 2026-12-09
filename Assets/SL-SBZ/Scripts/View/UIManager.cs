@@ -165,6 +165,9 @@ namespace SweetBonanza.View
         [SerializeField] private Transform introModalBox;
         [SerializeField] private Transform introBadgeTransform;
         [SerializeField] private CanvasGroup introPressGroup;
+        [SerializeField] private Image introHeadingImage;
+        [SerializeField] private Image introFreeSpinsTextImage;
+        private bool isIntroClosing;
         [SerializeField] private Transform introStarBig1;
         [SerializeField] private Transform introStarBig2;
         [SerializeField] private Transform introStarSmall1;
@@ -430,6 +433,16 @@ namespace SweetBonanza.View
         private void CloseModal(GameObject panel)
         {
             if (panel == null) return;
+            if (panel == freeSpinsIntroPanel && panel.activeSelf)
+            {
+                PlayIntroClose();
+                return;
+            }
+            CloseModalNow(panel);
+        }
+
+        private void CloseModalNow(GameObject panel)
+        {
             if (panel == winCelebrationPanel || panel == freeSpinsOutroPanel || panel == freeSpinsIntroPanel)
             {
                 ResetCelebrationPanelStates();
@@ -477,8 +490,8 @@ namespace SweetBonanza.View
 
         internal void UpdateBetLimits(double minBet, double maxBet)
         {
-            if (minBetText != null) minBetText.text = $"{minBet:F2}";
-            if (maxBetText != null) maxBetText.text = $"{maxBet:F2}";
+            if (minBetText != null) minBetText.text = SpriteTextUtility.FormatAmount(minBet);
+            if (maxBetText != null) maxBetText.text = SpriteTextUtility.FormatAmount(maxBet);
         }
 
         internal void SetPaytable(Dictionary<SymbolType, float[]> payouts)
@@ -505,9 +518,9 @@ namespace SweetBonanza.View
                     m2 = tiers[2];
                 }
 
-                if (h.textTier1 != null) h.textTier1.text = $"{(isScatter ? "6+" : "12+")}  {bet * m2:F2}";
-                if (h.textTier2 != null) h.textTier2.text = $"{(isScatter ? "5" : "10 -11")}  {bet * m1:F2}";
-                if (h.textTier3 != null) h.textTier3.text = $"{(isScatter ? "4" : "8-9")}  {bet * m0:F2}";
+                if (h.textTier1 != null) h.textTier1.text = $"{(isScatter ? "6+" : "12+")}  {SpriteTextUtility.FormatAmount(bet * m2)}";
+                if (h.textTier2 != null) h.textTier2.text = $"{(isScatter ? "5" : "10 -11")}  {SpriteTextUtility.FormatAmount(bet * m1)}";
+                if (h.textTier3 != null) h.textTier3.text = $"{(isScatter ? "4" : "8-9")}  {SpriteTextUtility.FormatAmount(bet * m0)}";
             }
         }
 
@@ -664,8 +677,8 @@ namespace SweetBonanza.View
             double effectiveTotalBet = session.IsAnteBetActive ? baseBet * session.AnteBetMultiplier : baseBet;
 
             betCoinsText.text = session.BetLevels[session.BetLevelIndex].ToString();
-            coinValueText.text = $"{session.AvailableBets[session.BetIndex]:F2}";
-            totalBetAmountText.text = $"{effectiveTotalBet:F2}";
+            coinValueText.text = SpriteTextUtility.FormatAmount(session.AvailableBets[session.BetIndex]);
+            totalBetAmountText.text = SpriteTextUtility.FormatAmount(effectiveTotalBet);
             UpdateSettingsBetText(baseBet);
         }
 
@@ -799,57 +812,104 @@ namespace SweetBonanza.View
             ResetStar(outroStarSmall2);
 
             // Free spins intro reset
+            isIntroClosing = false;
             if (introCanvasGroup != null) { introCanvasGroup.DOKill(); introCanvasGroup.alpha = 1f; }
             if (introModalBox != null) { introModalBox.DOKill(); introModalBox.localScale = Vector3.one; }
             if (introBadgeTransform != null) { introBadgeTransform.DOKill(); introBadgeTransform.localScale = Vector3.one; }
             if (freeSpinsIntroCountText != null) { freeSpinsIntroCountText.transform.DOKill(); freeSpinsIntroCountText.transform.localScale = Vector3.one; }
             if (introPressGroup != null) { introPressGroup.DOKill(); introPressGroup.alpha = 1f; }
+            if (introHeadingImage != null) { introHeadingImage.DOKill(); SetGraphicAlpha(introHeadingImage, 1f); }
+            if (introFreeSpinsTextImage != null) { introFreeSpinsTextImage.DOKill(); SetGraphicAlpha(introFreeSpinsTextImage, 1f); }
+            if (freeSpinsIntroCountText != null) { freeSpinsIntroCountText.DOKill(); SetGraphicAlpha(freeSpinsIntroCountText, 1f); }
             ResetStar(introStarBig1);
             ResetStar(introStarBig2);
             ResetStar(introStarSmall1);
             ResetStar(introStarSmall2);
         }
 
+        /// <summary>
+        /// Free spins won: the box opens sideways over the grid, the candy grows from a thin line,
+        /// then the texts fade in together and the stars pop.
+        /// </summary>
         internal void ShowFreeSpinsIntro(int spinsCount)
         {
             ResetCelebrationPanelStates();
             OpenModal(freeSpinsIntroPanel);
 
-            // 1. Panel Alpha Fade-in
-            if (introCanvasGroup != null)
-            {
-                introCanvasGroup.alpha = 0f;
-                introCanvasGroup.DOFade(1f, 0.22f);
-            }
-
-            // 2. ModalBox Pop-in
-            if (introModalBox != null)
-            {
-                introModalBox.localScale = Vector3.one * 0.65f;
-                introModalBox.DOScale(Vector3.one, 0.30f).SetEase(Ease.OutBack);
-            }
-
-            // 3. Badge Graphic Pop-in
-            introBadgeTransform.localScale = Vector3.one * 0.5f;
-            introBadgeTransform.DOScale(Vector3.one, 0.32f).SetEase(Ease.OutBack).SetDelay(0.08f);
-
-            // 4. Spin Count Pop
             freeSpinsIntroCountText.textWrappingMode = TextWrappingModes.NoWrap;
             freeSpinsIntroCountText.text = SpriteTextUtility.FormatCountWithSpriteAsset(spinsCount, freeSpinsIntroCountText);
-            freeSpinsIntroCountText.transform.localScale = Vector3.one;
-            freeSpinsIntroCountText.transform.DOPunchScale(Vector3.one * 0.25f, 0.30f, 6, 1f).SetDelay(0.12f);
 
-            // 5. Star Pop-up (2 big, 2 small)
-            AnimateStarPop(introStarBig1, 0.10f);
-            AnimateStarPop(introStarBig2, 0.16f);
-            AnimateStarPop(introStarSmall1, 0.22f);
-            AnimateStarPop(introStarSmall2, 0.28f);
+            introModalBox.localScale = new Vector3(0f, 1f, 1f);
+            introBadgeTransform.localScale = new Vector3(0.05f, 0.02f, 1f);
+            SetIntroTextsAlpha(0f);
+            introStarBig1.localScale = Vector3.zero;
+            introStarBig2.localScale = Vector3.zero;
+            introStarSmall1.localScale = Vector3.zero;
+            introStarSmall2.localScale = Vector3.zero;
 
-            // 6. Press Anywhere pulsing prompt
-            introPressGroup.alpha = 0.6f;
-            introPressGroup.DOFade(1.0f, 0.8f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo);
+            DOTween.Sequence().SetTarget(introModalBox)
+                .Append(introModalBox.DOScaleX(1f, 0.18f).SetEase(Ease.OutQuad))
+                .Append(introBadgeTransform.DOScale(new Vector3(1.1f, 1.05f, 1f), 0.2f).SetEase(Ease.OutQuad))
+                .Append(introBadgeTransform.DOScale(Vector3.one, 0.1f).SetEase(Ease.InOutSine))
+                .AppendInterval(0.05f)
+                .Append(introHeadingImage.DOFade(1f, 0.2f))
+                .Join(introFreeSpinsTextImage.DOFade(1f, 0.2f))
+                .Join(freeSpinsIntroCountText.DOFade(1f, 0.2f))
+                .Join(introPressGroup.DOFade(1f, 0.2f))
+                .AppendCallback(() =>
+                {
+                    AnimateStarPop(introStarBig1, 0f);
+                    AnimateStarPop(introStarBig2, 0f);
+                    AnimateStarPop(introStarSmall1, 0.06f);
+                    AnimateStarPop(introStarSmall2, 0.06f);
+                    introPressGroup.DOFade(0.6f, 0.8f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo);
+                });
 
             StartAutoDismiss(freeSpinsIntroPanel, 3.0f);
+        }
+
+        /// <summary>Reverse of the intro: texts fade and stars shrink, the candy goes back to a thin line, the box closes sideways.</summary>
+        private void PlayIntroClose()
+        {
+            if (isIntroClosing) return;
+            isIntroClosing = true;
+            StopAutoDismiss();
+
+            introModalBox.DOKill();
+            introBadgeTransform.DOKill();
+            introPressGroup.DOKill();
+            introStarBig1.DOKill();
+            introStarBig2.DOKill();
+            introStarSmall1.DOKill();
+            introStarSmall2.DOKill();
+
+            DOTween.Sequence().SetTarget(introModalBox)
+                .Append(introHeadingImage.DOFade(0f, 0.15f))
+                .Join(introFreeSpinsTextImage.DOFade(0f, 0.15f))
+                .Join(freeSpinsIntroCountText.DOFade(0f, 0.15f))
+                .Join(introPressGroup.DOFade(0f, 0.15f))
+                .Join(introStarBig1.DOScale(0f, 0.15f))
+                .Join(introStarBig2.DOScale(0f, 0.15f))
+                .Join(introStarSmall1.DOScale(0f, 0.15f))
+                .Join(introStarSmall2.DOScale(0f, 0.15f))
+                .Append(introBadgeTransform.DOScale(new Vector3(0.05f, 0.02f, 1f), 0.15f).SetEase(Ease.InQuad))
+                .Append(introModalBox.DOScaleX(0f, 0.15f).SetEase(Ease.InQuad))
+                .OnComplete(() => CloseModalNow(freeSpinsIntroPanel));
+        }
+
+        private void SetIntroTextsAlpha(float alpha)
+        {
+            SetGraphicAlpha(introHeadingImage, alpha);
+            SetGraphicAlpha(introFreeSpinsTextImage, alpha);
+            SetGraphicAlpha(freeSpinsIntroCountText, alpha);
+            introPressGroup.alpha = alpha;
+        }
+
+        private static void SetGraphicAlpha(Graphic graphic, float alpha)
+        {
+            Color c = graphic.color;
+            c.a = alpha;
+            graphic.color = c;
         }
 
         internal void ShowFreeSpinsOutro(double totalWin)
@@ -954,6 +1014,7 @@ namespace SweetBonanza.View
         private static readonly WaitForSeconds Wait35 = new WaitForSeconds(3.5f);
 
         internal bool IsWinCelebrationOpen => winCelebrationPanel.activeSelf;
+        internal bool IsFreeSpinsOutroOpen => freeSpinsOutroPanel.activeSelf;
 
         /// <summary>Only one auto-dismiss timer may run, so an old timer can never close a newer popup.</summary>
         private void StartAutoDismiss(GameObject modal, float duration)
@@ -989,7 +1050,7 @@ namespace SweetBonanza.View
         internal void UpdateHUD(double balance, double bet, bool isAnteBet, bool isSpinning)
         {
             buyFeatureButtonCostText.textWrappingMode = TextWrappingModes.NoWrap;
-            buyFeatureButtonCostText.text = SpriteTextUtility.FormatWithSpriteAsset(bet * session.BuyFeatureCostMultiplier, buyFeatureButtonCostText, forceTwoDecimals: false);
+            buyFeatureButtonCostText.text = SpriteTextUtility.FormatWithSpriteAsset(bet * session.BuyFeatureCostMultiplier, buyFeatureButtonCostText);
 
             UpdateAnteBetSliderVisuals(isAnteBet);
             UpdateSettingsBetText(bet);
@@ -1021,9 +1082,7 @@ namespace SweetBonanza.View
         private void UpdateSettingsBetText(double bet)
         {
             double effectiveBet = session.IsAnteBetActive ? bet * session.AnteBetMultiplier : bet;
-            string formattedBet = (effectiveBet % 1 == 0)
-                ? effectiveBet.ToString("0")
-                : effectiveBet.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+            string formattedBet = SpriteTextUtility.FormatAmount(effectiveBet);
 
             settingsBetAmountText.text = formattedBet;
             buyFeatureBetDisplayText.text = formattedBet;
@@ -1037,7 +1096,7 @@ namespace SweetBonanza.View
         private string BuildBuyFeatureMessage(double bet)
         {
             string spins = SpriteTextUtility.FormatCountWithSpriteAsset(buyFeatureSpinsCount, buyFeatureMessageText);
-            string cost = SpriteTextUtility.FormatWithSpriteAsset(bet * session.BuyFeatureCostMultiplier, buyFeatureMessageText, forceTwoDecimals: false);
+            string cost = SpriteTextUtility.FormatWithSpriteAsset(bet * session.BuyFeatureCostMultiplier, buyFeatureMessageText);
             return "ARE YOU SURE YOU\nWANT TO PURCHASE<line-height=1.514em>\n</line-height>"
                 + "<size=112.8%>" + spins + "<space=-0.38em></size> FREE SPINS<line-height=1.202em>\n</line-height>"
                 + "AT THE COST OF <size=112.8%><space=0.3em><cspace=0.052em>" + cost + "</cspace><space=-0.38em></size> ?";
