@@ -146,7 +146,7 @@ MonoBehaviour:
       m_Width: 112
       m_Height: 141
       m_HorizontalBearingX: -65
-      m_HorizontalBearingY: 65
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 104.8
     m_GlyphRect:
       m_X: 324
@@ -162,7 +162,7 @@ MonoBehaviour:
       m_Width: 93
       m_Height: 142
       m_HorizontalBearingX: -46.5
-      m_HorizontalBearingY: 71
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 116.2
     m_GlyphRect:
       m_X: 75
@@ -178,7 +178,7 @@ MonoBehaviour:
       m_Width: 112
       m_Height: 140
       m_HorizontalBearingX: -56
-      m_HorizontalBearingY: 70
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 112
     m_GlyphRect:
       m_X: 324
@@ -194,7 +194,7 @@ MonoBehaviour:
       m_Width: 111
       m_Height: 142
       m_HorizontalBearingX: -55.5
-      m_HorizontalBearingY: 71
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 111
     m_GlyphRect:
       m_X: 572
@@ -210,7 +210,7 @@ MonoBehaviour:
       m_Width: 123
       m_Height: 141
       m_HorizontalBearingX: -61.5
-      m_HorizontalBearingY: 70.5
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 123
     m_GlyphRect:
       m_X: 809
@@ -226,7 +226,7 @@ MonoBehaviour:
       m_Width: 112
       m_Height: 141
       m_HorizontalBearingX: -56
-      m_HorizontalBearingY: 70.5
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 112
     m_GlyphRect:
       m_X: 75
@@ -242,7 +242,7 @@ MonoBehaviour:
       m_Width: 114
       m_Height: 141
       m_HorizontalBearingX: -57
-      m_HorizontalBearingY: 70.5
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 114
     m_GlyphRect:
       m_X: 322
@@ -258,7 +258,7 @@ MonoBehaviour:
       m_Width: 113
       m_Height: 139
       m_HorizontalBearingX: -56.5
-      m_HorizontalBearingY: 69.5
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 113
     m_GlyphRect:
       m_X: 571
@@ -274,7 +274,7 @@ MonoBehaviour:
       m_Width: 115
       m_Height: 147
       m_HorizontalBearingX: -57.5
-      m_HorizontalBearingY: 73.5
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 115
     m_GlyphRect:
       m_X: 815
@@ -290,7 +290,7 @@ MonoBehaviour:
       m_Width: 113
       m_Height: 141
       m_HorizontalBearingX: -56.5
-      m_HorizontalBearingY: 70.5
+      m_HorizontalBearingY: 125
       m_HorizontalAdvance: 113
     m_GlyphRect:
       m_X: 75
@@ -306,8 +306,8 @@ MonoBehaviour:
       m_Width: 51
       m_Height: 50
       m_HorizontalBearingX: -30
-      m_HorizontalBearingY: -8.8
-      m_HorizontalAdvance: 71.82
+      m_HorizontalBearingY: 30
+      m_HorizontalAdvance: 85
     m_GlyphRect:
       m_X: 603
       m_Y: 83

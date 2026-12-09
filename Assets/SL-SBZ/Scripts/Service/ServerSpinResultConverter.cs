@@ -151,7 +151,7 @@ namespace SweetBonanza.Service
                 bool hasFs = payload.freeSpins != null;
                 result.TriggeredFreeSpins = hasFs && (payload.freeSpins.triggered || payload.freeSpins.retriggers > 0);
                 result.FreeSpinsAwarded = result.TriggeredFreeSpins
-                    ? (payload.freeSpins.triggered ? payload.freeSpins.total : payload.freeSpins.retriggers * 5)
+                    ? (payload.freeSpins.triggered ? payload.freeSpins.total : payload.freeSpins.retriggers)
                     : 0;
                 result.IsFreeSpin = hasFs && (payload.freeSpins.inFreeSpins || payload.freeSpins.played > 0) && !payload.freeSpins.triggered;
                 result.RemainingFreeSpins = hasFs ? payload.freeSpins.remaining : 0;

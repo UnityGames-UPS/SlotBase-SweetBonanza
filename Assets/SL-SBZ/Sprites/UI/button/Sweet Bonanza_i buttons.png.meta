@@ -132,12 +132,12 @@ TextureImporter:
       name: Sweet Bonanza_i buttons_0
       rect:
         serializedVersion: 2
-        x: 0
-        y: 479
-        width: 400
+        x: 10
+        y: 922
+        width: 408
         height: 401
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -154,12 +154,12 @@ TextureImporter:
       name: Sweet Bonanza_i buttons_1
       rect:
         serializedVersion: 2
-        x: 0
-        y: 21
+        x: 13
+        y: 14
         width: 400
         height: 403
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -176,7 +176,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: a5c364675e3961c47b7f236ca51a84c9
     internalID: 0
     vertices: []
     indices: 

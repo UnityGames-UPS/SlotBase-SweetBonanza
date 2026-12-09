@@ -47,7 +47,9 @@ namespace SweetBonanza.Service
             Debug.Log("[SocketBackendService] Initializing: Waiting for init data from socket server...");
         }
 
-        internal override void RequestSpin(int betIndex, double betAmount, bool isAnteBet, bool isBonusBuy, bool isFreeSpin)
+        internal override bool IsConnected => socketManager.isConnected && socketManager.isInitialized;
+
+        internal override void RequestSpin(int betIndex, int betLevelIndex, double betAmount, bool isAnteBet, bool isBonusBuy, bool isFreeSpin)
         {
             if (isSpinPending)
             {
@@ -55,7 +57,7 @@ namespace SweetBonanza.Service
                 return;
             }
 
-            if (socketManager == null || !socketManager.isConnected || !socketManager.isInitialized)
+            if (!IsConnected)
             {
                 RaiseErrorOccurred("Not connected to server.");
                 return;
@@ -63,7 +65,7 @@ namespace SweetBonanza.Service
 
             isSpinPending = true;
             StartSpinTimeout();
-            socketManager.SendSpinRequest(betIndex, betAmount, isAnteBet, isBonusBuy, isFreeSpin);
+            socketManager.SendSpinRequest(betIndex, betLevelIndex, isAnteBet, isBonusBuy);
         }
 
         private void HandleSocketInitData(string json)
@@ -113,6 +115,8 @@ namespace SweetBonanza.Service
                     Balance = initData.player.balance,
                     DefaultBetIndex = 0,
                     AvailableBets = gd.bets.ToArray(),
+                    BetLevels = gd.betLevel.ToArray(),
+                    BetMultiplier = gd.betMultiplier,
                     AnteBetMultiplier = gd.anteBetMultiplier,
                     BuyFeatureCostMultiplier = gd.buyFeatureCostMultiplier,
                     MaxWinMultiplier = gd.maxWinMultiplier,

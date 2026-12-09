@@ -140,6 +140,8 @@ namespace SweetBonanza.Model
     {
         [JsonProperty] internal ServerMatrix matrix;
         [JsonProperty] internal List<float> bets;
+        [JsonProperty] internal float betMultiplier;
+        [JsonProperty] internal List<int> betLevel;
         [JsonProperty] internal float anteBetMultiplier;
         [JsonProperty] internal float buyFeatureCostMultiplier;
         [JsonProperty] internal float maxWinMultiplier;
@@ -255,6 +257,8 @@ namespace SweetBonanza.Model
         internal double Balance;
         internal int DefaultBetIndex;
         internal float[] AvailableBets;
+        internal int[] BetLevels;
+        internal float BetMultiplier;
         internal float AnteBetMultiplier;
         internal float BuyFeatureCostMultiplier;
         internal float MaxWinMultiplier;

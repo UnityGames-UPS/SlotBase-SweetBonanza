@@ -24,4 +24,11 @@ namespace SweetBonanza.Model
         TumblingDown,
         EvaluatingMultipliers
     }
+
+    internal enum SpinSpeed
+    {
+        Normal = 0,
+        Quick = 1,
+        Turbo = 2
+    }
 }

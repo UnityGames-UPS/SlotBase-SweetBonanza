@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -22,12 +22,35 @@ namespace SweetBonanza.View
         [SerializeField] private Vector2 cellSize = new Vector2(110f, 110f);
         [SerializeField] private Vector2 cellSpacing = new Vector2(8f, 8f);
 
-        [Header("Animation Timings")]
-        [SerializeField] private float initialDropDuration = 0.46f;
-        [SerializeField] private float columnStaggerDelay = 0.11f;
-        [SerializeField] private float winPulseDuration = 0.90f;
-        [SerializeField] private float explodeDuration = 0.35f;
-        [SerializeField] private float tumbleFallDuration = 0.24f;
+        [Serializable]
+        internal class SpinTimings
+        {
+            [SerializeField] internal float initialDrop;
+            [SerializeField] internal float columnStagger;
+            [SerializeField] internal float rowStagger;
+            [SerializeField] internal float winPulse;
+            [SerializeField] internal float explode;
+            [SerializeField] internal float tumbleFall;
+            [SerializeField] internal float clear;
+            [SerializeField] internal float clearStagger;
+
+            internal SpinTimings(float initialDrop, float columnStagger, float rowStagger, float winPulse, float explode, float tumbleFall, float clear, float clearStagger)
+            {
+                this.initialDrop = initialDrop;
+                this.columnStagger = columnStagger;
+                this.rowStagger = rowStagger;
+                this.winPulse = winPulse;
+                this.explode = explode;
+                this.tumbleFall = tumbleFall;
+                this.clear = clear;
+                this.clearStagger = clearStagger;
+            }
+        }
+
+        [Header("Animation Timings (per spin speed)")]
+        [SerializeField] private SpinTimings normalTimings = new SpinTimings(0.46f, 0.11f, 0.065f, 0.90f, 0.35f, 0.24f, 0.28f, 0.055f);
+        [SerializeField] private SpinTimings quickTimings = new SpinTimings(0.22f, 0.04f, 0.02f, 0.40f, 0.15f, 0.16f, 0.18f, 0.025f);
+        [SerializeField] private SpinTimings turboTimings = new SpinTimings(0.14f, 0.02f, 0.01f, 0.25f, 0.10f, 0.11f, 0.12f, 0.015f);
 
         [Header("Symbol Sprites Configuration")]
         [SerializeField] private Sprite bananaSprite;
@@ -73,7 +96,8 @@ namespace SweetBonanza.View
         private static readonly WaitForSeconds WaitScatterHold = new WaitForSeconds(1.20f);
         private static readonly WaitForSeconds WaitScatterSettle = new WaitForSeconds(0.25f);
 
-        private bool isQuickSpinMode = false;
+        private SpinSpeed spinSpeed = SpinSpeed.Normal;
+        private SpinTimings Timings => spinSpeed == SpinSpeed.Turbo ? turboTimings : spinSpeed == SpinSpeed.Quick ? quickTimings : normalTimings;
         private bool isSlamStopRequested = false;
         private bool isPoolPrewarmed = false;
         private CellView[,] activeCells = new CellView[GameConfig.COLUMNS, GameConfig.ROWS];
@@ -109,32 +133,16 @@ namespace SweetBonanza.View
         private Rect lastAppliedClipRect;
         private bool isClippingActive;
 
-        internal void SetQuickSpinMode(bool isQuick)
+        internal void SetSpinSpeed(SpinSpeed speed)
         {
-            isQuickSpinMode = isQuick;
-            if (isQuick)
-            {
-                initialDropDuration = 0.22f;
-                columnStaggerDelay = 0.04f;
-                winPulseDuration = 0.40f;
-                explodeDuration = 0.15f;
-                tumbleFallDuration = 0.16f;
-            }
-            else
-            {
-                initialDropDuration = 0.46f;
-                columnStaggerDelay = 0.11f;
-                winPulseDuration = 0.90f;
-                explodeDuration = 0.35f;
-                tumbleFallDuration = 0.24f;
-            }
+            spinSpeed = speed;
             RefreshTimingCaches();
         }
 
         private void RefreshTimingCaches()
         {
-            waitWinPulse = new WaitForSeconds(winPulseDuration);
-            waitExplode = new WaitForSeconds(explodeDuration);
+            waitWinPulse = new WaitForSeconds(Timings.winPulse);
+            waitExplode = new WaitForSeconds(Timings.explode);
         }
 
         internal void RequestSlamStop()
@@ -394,8 +402,8 @@ namespace SweetBonanza.View
             }
 
             // 2. Cascade old symbols out column-by-column (left to right cascade)
-            float clearDuration = isQuickSpinMode ? 0.18f : 0.28f;
-            float clearStagger = isQuickSpinMode ? 0.025f : 0.055f;
+            float clearDuration = Timings.clear;
+            float clearStagger = Timings.clearStagger;
 
             if (totalOldCells > 0)
             {
@@ -442,19 +450,19 @@ namespace SweetBonanza.View
             for (int c = 0; c < GameConfig.COLUMNS; c++)
             {
                 columnDelays[c] = currentCumulativeDelay;
-                if (anticipationTriggered && !isQuickSpinMode)
+                if (anticipationTriggered && spinSpeed == SpinSpeed.Normal)
                 {
-                    columnDurations[c] = initialDropDuration * 1.35f;
-                    currentCumulativeDelay += columnStaggerDelay + 0.55f;
+                    columnDurations[c] = Timings.initialDrop * 1.35f;
+                    currentCumulativeDelay += Timings.columnStagger + 0.55f;
                 }
                 else
                 {
-                    columnDurations[c] = initialDropDuration;
-                    currentCumulativeDelay += columnStaggerDelay;
+                    columnDurations[c] = Timings.initialDrop;
+                    currentCumulativeDelay += Timings.columnStagger;
                 }
 
                 cumulativeScatters += scattersPerCol[c];
-                if (cumulativeScatters >= 3 && !anticipationTriggered && c < GameConfig.COLUMNS - 1 && !isQuickSpinMode)
+                if (cumulativeScatters >= 3 && !anticipationTriggered && c < GameConfig.COLUMNS - 1 && spinSpeed == SpinSpeed.Normal)
                 {
                     anticipationTriggered = true;
                     currentCumulativeDelay += 0.45f;
@@ -468,7 +476,7 @@ namespace SweetBonanza.View
             Array.Clear(bombsShownPerCol, 0, bombsShownPerCol.Length);
             completedDropsCount = 0;
             int totalDrops = GameConfig.TOTAL_CELLS;
-            float rowStagger = isQuickSpinMode ? 0.02f : 0.065f;
+            float rowStagger = Timings.rowStagger;
 
             for (int c = 0; c < GameConfig.COLUMNS; c++)
             {
@@ -557,7 +565,7 @@ namespace SweetBonanza.View
                             {
                                 cell.transform.SetAsLastSibling();
                                 double amountToShow = pos.Matches(centerPos) ? win.WinAmount : 0;
-                                cell.PlayWinAnimation(frames, winPulseDuration, amountToShow, null);
+                                cell.PlayWinAnimation(frames, Timings.winPulse, amountToShow, null);
                             }
                         }
                     }
@@ -573,7 +581,7 @@ namespace SweetBonanza.View
                     {
                         cell.transform.SetAsLastSibling();
                         Sprite[] frames = GetSymbolAnimationFrames(cell.CurrentSymbol);
-                        cell.PlayWinAnimation(frames, winPulseDuration, 0, null);
+                        cell.PlayWinAnimation(frames, Timings.winPulse, 0, null);
                     }
                 }
             }
@@ -612,7 +620,7 @@ namespace SweetBonanza.View
             Array.Clear(scratchGrid, 0, scratchGrid.Length);
             completedFallsCount = 0;
             int totalFalling = step.FallingSymbols.Count;
-            float tumbleDuration = isQuickSpinMode ? 0.16f : tumbleFallDuration;
+            float tumbleDuration = Timings.tumbleFall;
 
             for (int f = 0; f < totalFalling; f++)
             {

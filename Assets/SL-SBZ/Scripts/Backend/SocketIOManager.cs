@@ -47,6 +47,8 @@ internal class SocketIOManager : MonoBehaviour
     private Coroutine pingCoroutine;
     private float pingSendTime;
     private const float PING_INTERVAL = 2f;
+    private const float MaxBackgroundSeconds = 60f;
+    private float focusLostRealtime = -1f;
     private static readonly WaitForSeconds WaitPing = new WaitForSeconds(PING_INTERVAL);
 
     #region Initialization
@@ -245,11 +247,11 @@ internal class SocketIOManager : MonoBehaviour
         if (!string.IsNullOrEmpty(err.message) && err.message.Contains("Session expired"))
         {
             Debug.LogWarning("[SocketIO] Session expired detected");
-            OnSocketDisconnected();
             if (popupManager != null)
             {
                 popupManager.ShowErrorPopup("Session Expired", "Your session has expired. Please reload the game.", true);
             }
+            OnSocketDisconnected();
 #if UNITY_WEBGL && !UNITY_EDITOR
             JSManager?.SendCustomMessage("session_expired");
 #endif
@@ -270,7 +272,7 @@ internal class SocketIOManager : MonoBehaviour
             {
                 if (popupManager != null)
                 {
-                    popupManager.ShowServerError(string.IsNullOrEmpty(err.message) ? "A network error occurred." : err.message);
+                    popupManager.ShowServerError(err.message);
                 }
             }
 
@@ -345,9 +347,9 @@ internal class SocketIOManager : MonoBehaviour
 
     #region Spin Requests
 
-    internal void SendSpinRequest(int betIndex, double betAmount = 0, bool isAnteBet = false, bool isBonusBuy = false, bool isFreeSpin = false)
+    internal void SendSpinRequest(int betIndex, int betLevelIndex, bool isAnteBet, bool isBuyFeature)
     {
-        Debug.Log($"[SocketIO] Spin request: betIndex={betIndex}, betAmount={betAmount}, isAnte={isAnteBet}, isBonusBuy={isBonusBuy}, isFreeSpin={isFreeSpin}");
+        Debug.Log($"[SocketIO] Spin request: betIndex={betIndex}, betLevelIndex={betLevelIndex}, isAnteBet={isAnteBet}, isBuyFeature={isBuyFeature}");
 
         var request = new SpinRequest
         {
@@ -355,10 +357,9 @@ internal class SocketIOManager : MonoBehaviour
             payload = new SpinPayload
             {
                 betIndex = betIndex,
-                betAmount = betAmount,
-                isFreeSpin = isFreeSpin,
+                betLevelIndex = betLevelIndex,
                 isAnteBet = isAnteBet,
-                isBonusBuy = isBonusBuy
+                isBuyFeature = isBuyFeature
             }
         };
 
@@ -371,6 +372,38 @@ internal class SocketIOManager : MonoBehaviour
         {
             Debug.LogWarning("[SocketIO] Cannot send spin request: Socket is not connected.");
         }
+    }
+
+    #endregion
+
+    #region Focus / Background Timeout
+
+    // Called from CustomJsLib.jslib: "0" when the tab loses focus, "1" when it comes back.
+    internal void OnFocusChanged(string value)
+    {
+        if (value != "1")
+        {
+            focusLostRealtime = Time.realtimeSinceStartup;
+            return;
+        }
+
+        if (focusLostRealtime < 0f || isExiting || isDestroyed) return;
+
+        // Real clock on purpose: a hidden WebGL tab pauses Unity, so a coroutine timer would never run.
+        float awaySeconds = Time.realtimeSinceStartup - focusLostRealtime;
+        focusLostRealtime = -1f;
+
+        if (isConnected && awaySeconds < MaxBackgroundSeconds)
+        {
+            SendPing();
+            return;
+        }
+
+        Debug.LogWarning($"[SocketIO] Focus back after {awaySeconds:F0}s (connected: {isConnected}); closing connection");
+        isConnected = false;
+        StopPingRoutine();
+        if (socketManager != null) socketManager.Close();
+        popupManager.ShowDisconnectionPopup();
     }
 
     #endregion
@@ -528,8 +561,7 @@ internal class SpinRequest
 internal class SpinPayload
 {
     [SerializeField] internal int betIndex;
-    [SerializeField] internal double betAmount;
-    [SerializeField] internal bool isFreeSpin;
+    [SerializeField] internal int betLevelIndex;
     [SerializeField] internal bool isAnteBet;
-    [SerializeField] internal bool isBonusBuy;
+    [SerializeField] internal bool isBuyFeature;
 }

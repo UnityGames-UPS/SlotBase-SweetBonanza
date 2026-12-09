@@ -1,9 +1,10 @@
-using System;
+﻿using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using DG.Tweening;
+using SweetBonanza.Model;
 
 namespace SweetBonanza.View
 {
@@ -89,10 +90,10 @@ namespace SweetBonanza.View
 
         private bool isSpinning = false;
         private bool isStopping = false;
-        private bool isAutoplaying = false;
         private bool isInFreeSpins = false;
-        private bool isAnteBetActive = false;
         private bool isBuyFeatureActive = false;
+        private GameSession session;
+        private bool isModalOpen;
         private int remainingAutoplayCount = 0;
 
         private static readonly WaitForSeconds Wait015 = new WaitForSeconds(0.15f);
@@ -142,9 +143,9 @@ namespace SweetBonanza.View
         /// <summary>Updates interactivity and alpha opacity for Buy Feature and Ante Bet buttons.</summary>
         internal void UpdateFeatureButtonsVisualState()
         {
-            bool featuresLocked = isSpinning || isAutoplaying || isInFreeSpins;
+            bool featuresLocked = isSpinning || session.IsAutoplaying || isInFreeSpins;
             bool anteInteractive = !featuresLocked;
-            bool buyInteractive = !featuresLocked && !isAnteBetActive;
+            bool buyInteractive = !featuresLocked && !session.IsAnteBetActive;
             int mask = (anteInteractive ? 1 : 0) | (buyInteractive ? 2 : 0);
             if (mask == lastFeatureVisualMask) return;
             lastFeatureVisualMask = mask;
@@ -203,7 +204,6 @@ namespace SweetBonanza.View
         {
             CaptureDayPositions();
             EnsureFeatureCanvasGroups();
-            UpdateFeatureButtonsVisualState();
             spinButton.onClick.AddListener(HandleSpinButtonClicked);
             stopSpinButton.onClick.AddListener(() =>
             {
@@ -231,6 +231,7 @@ namespace SweetBonanza.View
         /// <summary>Initializes spin button visuals and bottom bar layout.</summary>
         private void Start()
         {
+            UpdateFeatureButtonsVisualState();
             UpdateSpinButtonVisuals();
             SetIdleBottomBarState();
             topTumbleWinBanner.SetActive(false);
@@ -245,7 +246,7 @@ namespace SweetBonanza.View
         {
             if (Input.GetKeyDown(KeyCode.Space))
             {
-                if (isAutoplaying || isInFreeSpins)
+                if (session.IsAutoplaying || isInFreeSpins)
                 {
                     if (autoSpinStopButton.gameObject.activeInHierarchy && autoSpinStopButton.interactable)
                     {
@@ -256,7 +257,7 @@ namespace SweetBonanza.View
                 {
                     stopSpinButton.onClick?.Invoke();
                 }
-                else if (spinButton.gameObject.activeInHierarchy && spinButton.interactable)
+                else if (spinButton.gameObject.activeInHierarchy && spinButton.interactable && !isModalOpen && !PopupManager.Instance.IsAnyPopupOpen)
                 {
                     HandleSpinButtonClicked();
                 }
@@ -271,7 +272,7 @@ namespace SweetBonanza.View
             spinButton.transform.DOPunchScale(Vector3.one * -0.08f, 0.14f);
             spinButton.interactable = false;
 
-            if (isAutoplaying)
+            if (session.IsAutoplaying)
             {
                 SetStoppingButtonsState();
                 AudioManager.Instance?.PlayAutoplayStop();
@@ -330,15 +331,14 @@ namespace SweetBonanza.View
             payoutMultiplayerObj.SetActive(false);
             winCountObj.SetActive(false);
             autoSpinCountObj.SetActive(false);
-            betPlusButton.interactable = false;
-            betMinusButton.interactable = false;
+            RefreshBetButtons();
         }
 
         /// <summary>Updates the spins badge with sprite swap and priority (Free Spins > AutoSpin > Spin Instruction / Idle).</summary>
         private void UpdateSpinsBadge(int remainingCount = -1)
         {
             int autoCount = remainingCount >= 0 ? remainingCount : remainingAutoplayCount;
-            bool show = isInFreeSpins || (isAutoplaying && autoCount > 0);
+            bool show = isInFreeSpins || (session.IsAutoplaying && autoCount > 0);
             bool hasWinDisplay = winCountObj.activeSelf || payoutMultiplayerObj.activeSelf;
 
             freeSpinsBadge.SetActive(show);
@@ -358,11 +358,10 @@ namespace SweetBonanza.View
         }
 
         /// <summary>Called when a spin starts (manual or autoplay).</summary>
-        internal void SetSpinStartedState(bool isAutoplay, int remainingSpins)
+        internal void SetSpinStartedState(int remainingSpins)
         {
             this.isSpinning = true;
             this.isStopping = false;
-            this.isAutoplaying = isAutoplay;
             this.remainingAutoplayCount = remainingSpins;
             this.displayedWin = 0;
 
@@ -624,6 +623,23 @@ namespace SweetBonanza.View
 
         #endregion
 
+        internal void Bind(GameSession gameSession) => session = gameSession;
+        internal void SetModalOpen(bool open)
+        {
+            if (isModalOpen == open) return;
+            isModalOpen = open;
+            RefreshBetButtons();
+        }
+
+        /// <summary>The single rule for whether the bottom-bar bet +/- buttons can be pressed.</summary>
+        private void RefreshBetButtons()
+        {
+            // Off while a panel (e.g. BET MULTIPLIER) is open: the panel has its own +/-.
+            bool canChangeBet = !isSpinning && !session.IsAutoplaying && !isInFreeSpins && !isBuyFeatureActive && !isModalOpen;
+            betPlusButton.interactable = canChangeBet;
+            betMinusButton.interactable = canChangeBet;
+        }
+
         /// <summary>Updates reel spinning state, toggles bet adjustments, and refreshes button visuals.</summary>
         internal void SetSpinButtonInteractable(bool interactable)
         {
@@ -636,9 +652,7 @@ namespace SweetBonanza.View
                 this.isSpinning = !interactable;
             }
 
-            bool canInteractBet = interactable && !this.isSpinning && !isAutoplaying && !isInFreeSpins && !isBuyFeatureActive;
-            betPlusButton.interactable = canInteractBet;
-            betMinusButton.interactable = canInteractBet;
+            RefreshBetButtons();
 
             UpdateFeatureButtonsVisualState();
             if (prevSpinning != this.isSpinning)
@@ -647,22 +661,12 @@ namespace SweetBonanza.View
             }
         }
 
-        /// <summary>Updates Ante Bet visual indicators, glow button sprite, and animated slider handle.</summary>
-        internal void SetAnteBetState(bool isActive)
-        {
-            this.isAnteBetActive = isActive;
-            UpdateFeatureButtonsVisualState();
-        }
-
         /// <summary>Updates the HUD and spin button state for active Autoplay sessions.</summary>
         internal void SetAutoplayState(bool isAutoplay, int remainingSpins)
         {
-            this.isAutoplaying = isAutoplay;
             this.remainingAutoplayCount = remainingSpins;
 
-            bool canInteractBet = !isAutoplay && !isSpinning && !isInFreeSpins;
-            betPlusButton.interactable = canInteractBet;
-            betMinusButton.interactable = canInteractBet;
+            RefreshBetButtons();
 
             UpdateFeatureButtonsVisualState();
 
@@ -692,7 +696,7 @@ namespace SweetBonanza.View
         {
             this.isSpinning = isSpinning;
 
-            if (isAutoplaying || isInFreeSpins)
+            if (session.IsAutoplaying || isInFreeSpins)
             {
                 // AutoSpin / Free Spins: spinButton: OFF, stopButton: OFF, autoSpinStopButton: ON
                 spinButton.gameObject.SetActive(false);
@@ -741,7 +745,7 @@ namespace SweetBonanza.View
             this.isSpinning = true;
             this.isStopping = true;
 
-            if (isAutoplaying || isInFreeSpins || autoSpinStopButton.gameObject.activeInHierarchy)
+            if (session.IsAutoplaying || isInFreeSpins || autoSpinStopButton.gameObject.activeInHierarchy)
             {
                 // AutoSpin / Free Spins: Stopping -> spinButton: OFF, stopButton: OFF, autoSpinStopButton: ON (disabled while final landing)
                 spinButton.gameObject.SetActive(false);
@@ -772,7 +776,7 @@ namespace SweetBonanza.View
                 return;
             }
 
-            if (isAutoplaying)
+            if (session.IsAutoplaying)
             {
                 UpdateSpinsBadge();
             }

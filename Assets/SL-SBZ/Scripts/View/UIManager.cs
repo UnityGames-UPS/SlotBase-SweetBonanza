@@ -1,9 +1,10 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using TMPro;
 using DG.Tweening;
 using SweetBonanza.Model;
@@ -26,6 +27,8 @@ namespace SweetBonanza.View
         internal event Action OnBetIncreaseClicked;
         internal event Action OnBetDecreaseClicked;
         internal event Action OnBetMaxClicked;
+        internal event Action<int> OnBetLevelStepped;
+        internal event Action<int> OnCoinValueStepped;
         internal event Action<double> OnBetAmountSelected;
         internal event Action OnAnteBetToggled;
         internal event Action OnBuyFeatureRequested;
@@ -33,7 +36,7 @@ namespace SweetBonanza.View
         internal event Action<int> OnAutoplayStarted;
         internal event Action OnAutoplayStopped;
         internal event Action OnSpinStopped;
-        internal event Action<bool> OnQuickSpinChanged;
+        internal event Action<SpinSpeed> OnSpinSpeedChanged;
         internal event Action<bool> OnBatterySaverChanged;
         internal event Action<bool> OnAmbientMusicChanged;
         internal event Action<bool> OnSoundFxChanged;
@@ -97,9 +100,8 @@ namespace SweetBonanza.View
         [SerializeField] private GameObject buyFeatureConfirmPanel;
         [SerializeField] private Button buttonConfirmBuyFeature;
         [SerializeField] private Button buttonCancelBuyFeature;
-        [SerializeField] private TMP_Text buyFeatureCostText;
+        [SerializeField] private TMP_Text buyFeatureMessageText;
         [SerializeField] private TMP_Text buyFeatureButtonCostText;
-        [SerializeField] private TMP_Text buyFeatureSpinsCountText;
         [SerializeField] private Button buyFeatureBetPlusBtn;
         [SerializeField] private Button buyFeatureBetMinusBtn;
         [SerializeField] private TMP_Text buyFeatureBetDisplayText;
@@ -146,6 +148,14 @@ namespace SweetBonanza.View
         [SerializeField] private TMP_Text autoplaySpinsCountSliderText;
         [SerializeField] private Toggle toggleTurboSpin;
         [SerializeField] private Toggle toggleQuickSpinAutoplay;
+
+        [Header("Spin Speed Button & Message")]
+        [SerializeField] private Button spinSpeedButton;
+        [SerializeField] private Image[] spinSpeedButtonArrows = new Image[3];    // pill arrows, left to right
+        [SerializeField] private CanvasGroup spinSpeedMessage;
+        [SerializeField] private Image[] spinSpeedMessageArrows = new Image[3];   // message arrows, left to right
+        [SerializeField] private TMP_Text spinSpeedMessageText;
+        [SerializeField] private Color spinSpeedWordColor = new Color(0.961f, 0.651f, 0.137f);   // colour of NORMAL / QUICK / TURBO
         [SerializeField] private Toggle toggleSkipScreens;
 
         [Header("Feature Overlays - Free Spins Intro")]
@@ -191,28 +201,19 @@ namespace SweetBonanza.View
         [SerializeField] private PopupManager popupManager;
         [SerializeField] private JSFunctCalls jsFunctCalls;
 
-        private readonly int[] betLevels = new int[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
-        private readonly float[] coinValues = new float[]
-        {
-            0.01f, 0.02f, 0.03f, 0.04f, 0.05f, 0.06f, 0.07f, 0.08f, 0.09f, 0.10f,
-            0.12f, 0.15f, 0.20f, 0.25f, 0.50f, 0.75f, 1.00f, 1.25f, 1.50f
-        };
+        // Same tint the MAX BET button already uses when it is off.
+        private static readonly Color DisabledStepperColor = new Color(0.784f, 0.784f, 0.784f, 0.502f);
         private readonly int[] autoplaySpinOptions = new int[] { 10, 20, 30, 50, 70, 100, 500, 1000 };
 
-        private int currentBetLevelIndex = 0;
-        private int currentCoinValueIndex = 9;
-        private bool isAnteBet = false;
-        private bool isAutoplaying = false;
         private bool isExpanded = false;
         private int currentRulesPageIndex = 0;
         private GameObject currentOpenPanel;
         private Tweener winCelebrationTweener;
         private Tweener freeSpinsOutroTweener;
         private Coroutine autoDismissRoutine;
-        private double currentBetAmount = 2.0;
-        private float anteBetMultiplier;
-        private float buyFeatureCostMultiplier;
+        private GameSession session;
         private double originalBuyFeatureBet;
+        private int buyFeatureSpinsCount;
         private float lastNonZeroVolume = 0.5f;
         private bool isSoundMuted = false;
 
@@ -273,25 +274,19 @@ namespace SweetBonanza.View
             });
 
             // Buy Feature Modal
-            BindClick(buttonConfirmBuyFeature, () => { originalBuyFeatureBet = currentBetAmount; CloseCurrentPanel(); OnBuyFeatureConfirmed?.Invoke(); });
+            BindClick(buttonConfirmBuyFeature, () => { originalBuyFeatureBet = session.BetAmount; CloseCurrentPanel(); OnBuyFeatureConfirmed?.Invoke(); });
             BindClick(buttonCancelBuyFeature, CloseCurrentPanel);
 
             // Bet Adjustment Modal Steppers
             BindClick(buttonOpenBetAdjustment, OpenBetAdjustmentModal);
             BindClick(buttonCloseBetAdjustment, CloseCurrentPanel);
-            BindClick(buttonIncreaseBetLevel, () => StepIndex(ref currentBetLevelIndex, betLevels.Length - 1, 1));
-            BindClick(buttonDecreaseBetLevel, () => StepIndex(ref currentBetLevelIndex, betLevels.Length - 1, -1));
-            BindClick(buttonIncreaseCoinValue, () => StepIndex(ref currentCoinValueIndex, coinValues.Length - 1, 1));
-            BindClick(buttonDecreaseCoinValue, () => StepIndex(ref currentCoinValueIndex, coinValues.Length - 1, -1));
+            BindClick(buttonIncreaseBetLevel, () => OnBetLevelStepped?.Invoke(1));
+            BindClick(buttonDecreaseBetLevel, () => OnBetLevelStepped?.Invoke(-1));
+            BindClick(buttonIncreaseCoinValue, () => OnCoinValueStepped?.Invoke(1));
+            BindClick(buttonDecreaseCoinValue, () => OnCoinValueStepped?.Invoke(-1));
             BindClick(buttonIncreaseTotalBet, () => OnBetIncreaseClicked?.Invoke());
             BindClick(buttonDecreaseTotalBet, () => OnBetDecreaseClicked?.Invoke());
-            BindClick(buttonBetMax, () =>
-            {
-                currentBetLevelIndex = betLevels.Length - 1;
-                currentCoinValueIndex = coinValues.Length - 1;
-                ApplyBetAdjustment();
-                OnBetMaxClicked?.Invoke();
-            });
+            BindClick(buttonBetMax, () => OnBetMaxClicked?.Invoke());
 
             // Settings Modal Bet Buttons
             BindClick(buttonSystemSettingIncreaseBet, () => OnBetIncreaseClicked?.Invoke());
@@ -304,22 +299,31 @@ namespace SweetBonanza.View
             // Autoplay Modal
             BindClick(buttonOpenAutoplay, () =>
             {
-                if (isAutoplaying) OnAutoplayStopped?.Invoke();
+                if (session.IsAutoplaying) OnAutoplayStopped?.Invoke();
                 else OpenAutoplayModal();
             });
             BindClick(buttonCloseAutoplay, CloseCurrentPanel);
-            autoplaySpinsSlider.wholeNumbers = true;
+            // Smooth drag: the handle follows the finger, the count updates live, and on release it glides to the nearest option.
+            autoplaySpinsSlider.wholeNumbers = false;
             autoplaySpinsSlider.minValue = 0;
             autoplaySpinsSlider.maxValue = autoplaySpinOptions.Length - 1;
-            autoplaySpinsSlider.onValueChanged.AddListener(val => UpdateAutoplaySpinsText((int)val));
+            autoplaySpinsSlider.onValueChanged.AddListener(val => UpdateAutoplaySpinsText(Mathf.RoundToInt(val)));
+            var sliderTrigger = autoplaySpinsSlider.gameObject.AddComponent<EventTrigger>();
+            var releaseEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+            releaseEntry.callback.AddListener(_ => SnapAutoplaySlider());
+            sliderTrigger.triggers.Add(releaseEntry);
             BindClick(buttonStartAutoplay, () =>
             {
                 CloseCurrentPanel();
-                int idx = autoplaySpinsSlider != null ? Mathf.Clamp((int)autoplaySpinsSlider.value, 0, autoplaySpinOptions.Length - 1) : 0;
+                int idx = Mathf.Clamp(Mathf.RoundToInt(autoplaySpinsSlider.value), 0, autoplaySpinOptions.Length - 1);
                 OnAutoplayStarted?.Invoke(autoplaySpinOptions[idx]);
             });
-            BindToggle(toggleTurboSpin, "settings_turbo_spin", 0);
-            BindToggle(toggleQuickSpinAutoplay, "settings_quick_spin", 0, v => OnQuickSpinChanged?.Invoke(v));
+            // Turbo and Quick are one setting: turning one on turns the other off (RefreshSpinSpeed syncs the ticks).
+            toggleTurboSpin.onValueChanged.AddListener(isOn => OnSpinSpeedChanged?.Invoke(isOn ? SpinSpeed.Turbo : SpinSpeed.Normal));
+            toggleQuickSpinAutoplay.onValueChanged.AddListener(isOn => OnSpinSpeedChanged?.Invoke(isOn ? SpinSpeed.Quick : SpinSpeed.Normal));
+            BindClick(spinSpeedButton, HandleSpinSpeedButtonClicked);
+            spinSpeedMessage.alpha = 0f;
+            spinSpeedMessage.blocksRaycasts = false;
             BindToggle(toggleSkipScreens, "settings_skip_screens", 0);
 
             // MainView Forwarding
@@ -327,8 +331,8 @@ namespace SweetBonanza.View
             mainView.OnStopClicked += () => OnStopClicked?.Invoke();
             mainView.OnAutoplayStopClicked += () => OnAutoplayStopped?.Invoke();
             mainView.OnSpinStopped += () => OnSpinStopped?.Invoke();
-            mainView.OnBetIncreaseClicked += HandleBottomBarBetPlus;
-            mainView.OnBetDecreaseClicked += HandleBottomBarBetMinus;
+            mainView.OnBetIncreaseClicked += OpenBetAdjustmentModal;
+            mainView.OnBetDecreaseClicked += OpenBetAdjustmentModal;
             mainView.OnAnteBetToggled += () => OnAnteBetToggled?.Invoke();
             mainView.OnBuyBonusClicked += () => OnBuyFeatureRequested?.Invoke();
 
@@ -347,8 +351,7 @@ namespace SweetBonanza.View
             anteBetSlider.minValue = 0f;
             anteBetSlider.maxValue = 1f;
             BindClick(anteBetButton, () => OnAnteBetToggled?.Invoke());
-            UpdateAnteBetSliderVisuals(isAnteBet, false);
-            UpdateSettingsBetText(currentBetAmount);
+            UpdateAnteBetSliderVisuals(false, false);
         }
 
         private void BindClick(Button btn, UnityAction action)
@@ -365,16 +368,6 @@ namespace SweetBonanza.View
                 PlayerPrefs.SetInt(prefKey, v ? 1 : 0);
                 onChanged?.Invoke(v);
             });
-        }
-
-        private void StepIndex(ref int index, int maxIndex, int delta)
-        {
-            int next = Mathf.Clamp(index + delta, 0, maxIndex);
-            if (next != index)
-            {
-                index = next;
-                ApplyBetAdjustment();
-            }
         }
 
         #endregion
@@ -430,6 +423,7 @@ namespace SweetBonanza.View
             if (panel == null) return;
             if (currentOpenPanel != null && currentOpenPanel != panel) CloseModal(currentOpenPanel);
             currentOpenPanel = panel;
+            mainView.SetModalOpen(true);
             currentOpenPanel.SetActive(true);
         }
 
@@ -445,8 +439,12 @@ namespace SweetBonanza.View
             if (isBuyFeature) mainView.SetIdleBottomBarState();
             panel.SetActive(false);
             StopAutoDismiss();
-            if (currentOpenPanel == panel) currentOpenPanel = null;
-            if (isBuyFeature && currentBetAmount != originalBuyFeatureBet)
+            if (currentOpenPanel == panel)
+            {
+                currentOpenPanel = null;
+                mainView.SetModalOpen(false);
+            }
+            if (isBuyFeature && session.BetAmount != originalBuyFeatureBet)
             {
                 OnBetAmountSelected?.Invoke(originalBuyFeatureBet);
             }
@@ -455,6 +453,7 @@ namespace SweetBonanza.View
         private void CloseAllModalsImmediate()
         {
             currentOpenPanel = null;
+            mainView.SetModalOpen(false);
             ResetCelebrationPanelStates();
             AudioManager.Instance?.StopWinTypePopupOpen();
             GameObject[] modals = { gameRulesPanel, systemSettingsPanel, soundSettingsPanel, buyFeatureConfirmPanel, betAdjustmentPanel, autoplayPanel, freeSpinsIntroPanel, freeSpinsOutroPanel, winCelebrationPanel };
@@ -472,7 +471,7 @@ namespace SweetBonanza.View
         {
             currentRulesPageIndex = 0;
             UpdateRulesPageDisplay();
-            UpdatePaytableDisplay(currentBetAmount);
+            UpdatePaytableDisplay(session.BetAmount);
             OpenModal(gameRulesPanel);
         }
 
@@ -490,7 +489,6 @@ namespace SweetBonanza.View
         internal void UpdatePaytableDisplay(double bet)
         {
             if (bet <= 0) bet = 0.20;
-            currentBetAmount = bet;
             if (paytableSymbols == null) return;
 
             for (int i = 0; i < paytableSymbols.Count; i++)
@@ -537,7 +535,7 @@ namespace SweetBonanza.View
 
         internal void OpenSystemSettings()
         {
-            UpdateSettingsBetText(currentBetAmount);
+            UpdateSettingsBetText(session.BetAmount);
             OpenModal(systemSettingsPanel);
         }
 
@@ -615,8 +613,7 @@ namespace SweetBonanza.View
         internal void OpenBuyFeatureModal(double betAmount, int freeSpinsCount = 10)
         {
             originalBuyFeatureBet = betAmount;
-            buyFeatureSpinsCountText.textWrappingMode = TextWrappingModes.NoWrap;
-            buyFeatureSpinsCountText.text = SpriteTextUtility.FormatCountWithSpriteAsset(freeSpinsCount, buyFeatureSpinsCountText);
+            buyFeatureSpinsCount = freeSpinsCount;
             mainView.SetBuyFeatureState();
             OpenModal(buyFeatureConfirmPanel);
             UpdateSettingsBetText(betAmount);
@@ -624,66 +621,96 @@ namespace SweetBonanza.View
 
         internal void OpenBetAdjustmentModal()
         {
-            UpdateBetAdjustmentDisplay(currentBetAmount, isAnteBet);
+            UpdateBetAdjustmentDisplay(session.BetAmount, session.IsAnteBetActive);
             OpenModal(betAdjustmentPanel);
-        }
-
-        private void HandleBottomBarBetPlus()
-        {
-            if (!betAdjustmentPanel.activeSelf) OpenBetAdjustmentModal();
-            else OnBetIncreaseClicked?.Invoke();
-        }
-
-        private void HandleBottomBarBetMinus()
-        {
-            if (!betAdjustmentPanel.activeSelf) OpenBetAdjustmentModal();
-            else OnBetDecreaseClicked?.Invoke();
         }
 
         internal void UpdateBetAdjustmentDisplay(double baseBet, bool anteBet)
         {
-            isAnteBet = anteBet;
-            betMultiplierHeadingText.text = isAnteBet ? "BET MULTIPLIER 25x" : "BET MULTIPLIER 20x";
-            SyncIndicesFromBet(baseBet);
+            float multiplier = anteBet ? session.BetMultiplier * session.AnteBetMultiplier : session.BetMultiplier;
+            betMultiplierHeadingText.text = $"BET MULTIPLIER {multiplier:0.##}x";
             RefreshBetAdjustmentTexts(baseBet);
+            RefreshBetStepButtons();
         }
 
-        private void SyncIndicesFromBet(double baseBet)
+        /// <summary>Turns off every bet +/- that cannot move further (bet panel, settings panel, buy panel).</summary>
+        private void RefreshBetStepButtons()
         {
-            double target = baseBet / 20.0;
-            for (int b = 0; b < betLevels.Length; b++)
-            {
-                for (int c = 0; c < coinValues.Length; c++)
-                {
-                    if (Math.Abs((betLevels[b] * (double)coinValues[c]) - target) < 0.001)
-                    {
-                        currentBetLevelIndex = b;
-                        currentCoinValueIndex = c;
-                        return;
-                    }
-                }
-            }
+            if (!session.HasBets) return;
+            bool canLower = session.CanStepTotal(-1);
+            bool canRaise = session.CanStepTotal(1);
+
+            SetStepButton(buttonDecreaseTotalBet, canLower);
+            SetStepButton(buttonIncreaseTotalBet, canRaise);
+            SetStepButton(buttonSystemSettingDecreaseBet, canLower);
+            SetStepButton(buttonSystemSettingIncreaseBet, canRaise);
+            SetStepButton(buyFeatureBetMinusBtn, canLower);
+            SetStepButton(buyFeatureBetPlusBtn, canRaise);
+            SetStepButton(buttonDecreaseBetLevel, session.CanStepLevel(-1));
+            SetStepButton(buttonIncreaseBetLevel, session.CanStepLevel(1));
+            SetStepButton(buttonDecreaseCoinValue, session.CanStepCoin(-1));
+            SetStepButton(buttonIncreaseCoinValue, session.CanStepCoin(1));
+            buttonBetMax.interactable = canRaise;
+        }
+
+        private static void SetStepButton(Button button, bool enabled)
+        {
+            button.interactable = enabled;
+            button.targetGraphic.color = enabled ? Color.white : DisabledStepperColor;
         }
 
         private void RefreshBetAdjustmentTexts(double baseBet)
         {
-            int betLevel = betLevels[currentBetLevelIndex];
-            float coinVal = coinValues[currentCoinValueIndex];
-            double effectiveTotalBet = isAnteBet ? baseBet * anteBetMultiplier : baseBet;
+            double effectiveTotalBet = session.IsAnteBetActive ? baseBet * session.AnteBetMultiplier : baseBet;
 
-            betCoinsText.text = betLevel.ToString();
-            coinValueText.text = $"{coinVal:F2}";
+            betCoinsText.text = session.BetLevels[session.BetLevelIndex].ToString();
+            coinValueText.text = $"{session.AvailableBets[session.BetIndex]:F2}";
             totalBetAmountText.text = $"{effectiveTotalBet:F2}";
             UpdateSettingsBetText(baseBet);
         }
 
-        private void ApplyBetAdjustment()
+        #endregion
+
+        #region Spin Speed
+
+        private static readonly string[] SpinSpeedNames = { "NORMAL", "QUICK", "TURBO" };
+
+        // Normal -> Quick -> Turbo -> Normal. No message while the autoplay panel is open: its ticks show the change.
+        private void HandleSpinSpeedButtonClicked()
         {
-            int betLevel = betLevels[currentBetLevelIndex];
-            float coinVal = coinValues[currentCoinValueIndex];
-            double baseBet = Math.Round(betLevel * (double)coinVal * 20.0, 2);
-            RefreshBetAdjustmentTexts(baseBet);
-            OnBetAmountSelected?.Invoke(baseBet);
+            AudioManager.Instance?.PlayTurboButtonClick();
+            OnSpinSpeedChanged?.Invoke((SpinSpeed)(((int)session.SpinSpeed + 1) % 3));
+            if (currentOpenPanel != autoplayPanel) ShowSpinSpeedMessage();
+        }
+
+        /// <summary>Called by the controller after the speed changes: keeps both ticks and the button icon in step.</summary>
+        internal void RefreshSpinSpeed()
+        {
+            toggleQuickSpinAutoplay.SetIsOnWithoutNotify(session.SpinSpeed == SpinSpeed.Quick);
+            toggleTurboSpin.SetIsOnWithoutNotify(session.SpinSpeed == SpinSpeed.Turbo);
+            ShowSpeedArrows(spinSpeedButtonArrows);
+        }
+
+        // Normal shows the first arrow, Quick the first two, Turbo all three; the rest are hidden.
+        private void ShowSpeedArrows(Image[] arrows)
+        {
+            int lit = (int)session.SpinSpeed;
+            for (int i = 0; i < arrows.Length; i++)
+            {
+                arrows[i].gameObject.SetActive(i <= lit);
+            }
+        }
+
+        private void ShowSpinSpeedMessage()
+        {
+            int index = (int)session.SpinSpeed;
+            ShowSpeedArrows(spinSpeedMessageArrows);
+            spinSpeedMessageText.text = $"<color=#{ColorUtility.ToHtmlStringRGB(spinSpeedWordColor)}>{SpinSpeedNames[index]}</color> SPINS ENABLED";
+            spinSpeedMessage.DOKill();
+            DOTween.Sequence().SetTarget(spinSpeedMessage)
+                .Append(spinSpeedMessage.DOFade(1f, 0.15f))
+                .AppendInterval(0.5f)
+                .Append(spinSpeedMessage.DOFade(0f, 0.3f));
         }
 
         #endregion
@@ -692,8 +719,14 @@ namespace SweetBonanza.View
 
         internal void OpenAutoplayModal()
         {
-            UpdateAutoplaySpinsText((int)autoplaySpinsSlider.value);
+            UpdateAutoplaySpinsText(Mathf.RoundToInt(autoplaySpinsSlider.value));
             OpenModal(autoplayPanel);
+        }
+
+        private void SnapAutoplaySlider()
+        {
+            autoplaySpinsSlider.DOKill();
+            autoplaySpinsSlider.DOValue(Mathf.Round(autoplaySpinsSlider.value), 0.15f).SetEase(Ease.OutQuad);
         }
 
         private void UpdateAutoplaySpinsText(int index)
@@ -707,7 +740,6 @@ namespace SweetBonanza.View
 
         internal void SetAutoplayState(bool isAutoplay, int remainingSpins = 0)
         {
-            this.isAutoplaying = isAutoplay;
             if (buttonOpenAutoplay.image != null)
             {
                 buttonOpenAutoplay.image.color = isAutoplay ? new Color(0.85f, 0.22f, 0.22f, 0.95f) : Color.white;
@@ -952,24 +984,20 @@ namespace SweetBonanza.View
 
         #region HUD & Status Updates
 
-        /// <summary>Receives the ante and buy feature multipliers from the controller (init data).</summary>
-        internal void SetFeatureMultipliers(float anteMultiplier, float buyCostMultiplier)
-        {
-            anteBetMultiplier = anteMultiplier;
-            buyFeatureCostMultiplier = buyCostMultiplier;
-        }
+        internal void Bind(GameSession gameSession) => session = gameSession;
 
         internal void UpdateHUD(double balance, double bet, bool isAnteBet, bool isSpinning)
         {
-            currentBetAmount = bet;
             buyFeatureButtonCostText.textWrappingMode = TextWrappingModes.NoWrap;
-            buyFeatureButtonCostText.text = SpriteTextUtility.FormatWithSpriteAsset(bet * buyFeatureCostMultiplier, buyFeatureButtonCostText, forceTwoDecimals: false);
+            buyFeatureButtonCostText.text = SpriteTextUtility.FormatWithSpriteAsset(bet * session.BuyFeatureCostMultiplier, buyFeatureButtonCostText, forceTwoDecimals: false);
 
             UpdateAnteBetSliderVisuals(isAnteBet);
-            UpdateSettingsBetText(currentBetAmount);
+            UpdateSettingsBetText(bet);
+            if (betAdjustmentPanel.activeSelf) UpdateBetAdjustmentDisplay(bet, isAnteBet);
+            else RefreshBetStepButtons();
 
             mainView.SetBalance(balance);
-            double anteBetAmount = bet * anteBetMultiplier;
+            double anteBetAmount = bet * session.AnteBetMultiplier;
             mainView.SetBet(isAnteBet ? anteBetAmount : bet, anteBetAmount);
             mainView.SetWin(0);
             mainView.SetSpinButtonInteractable(!isSpinning);
@@ -977,7 +1005,6 @@ namespace SweetBonanza.View
 
         private void UpdateAnteBetSliderVisuals(bool active, bool animate = true)
         {
-            this.isAnteBet = active;
             float targetValue = active ? 1f : 0f;
             anteBetSlider.DOKill();
             if (animate && Mathf.Abs(anteBetSlider.value - targetValue) > 0.01f)
@@ -993,7 +1020,7 @@ namespace SweetBonanza.View
 
         private void UpdateSettingsBetText(double bet)
         {
-            double effectiveBet = isAnteBet ? bet * anteBetMultiplier : bet;
+            double effectiveBet = session.IsAnteBetActive ? bet * session.AnteBetMultiplier : bet;
             string formattedBet = (effectiveBet % 1 == 0)
                 ? effectiveBet.ToString("0")
                 : effectiveBet.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
@@ -1003,15 +1030,19 @@ namespace SweetBonanza.View
 
             if (buyFeatureConfirmPanel.activeSelf)
             {
-                buyFeatureCostText.textWrappingMode = TextWrappingModes.NoWrap;
-                buyFeatureCostText.text = SpriteTextUtility.FormatWithSpriteAsset(bet * buyFeatureCostMultiplier, buyFeatureCostText, forceTwoDecimals: false);
+                buyFeatureMessageText.text = BuildBuyFeatureMessage(bet);
             }
         }
 
-        internal void SetStatusMessage(string message)
+        private string BuildBuyFeatureMessage(double bet)
         {
-            mainView.SetStatusMessage(message);
+            string spins = SpriteTextUtility.FormatCountWithSpriteAsset(buyFeatureSpinsCount, buyFeatureMessageText);
+            string cost = SpriteTextUtility.FormatWithSpriteAsset(bet * session.BuyFeatureCostMultiplier, buyFeatureMessageText, forceTwoDecimals: false);
+            return "ARE YOU SURE YOU\nWANT TO PURCHASE<line-height=1.514em>\n</line-height>"
+                + "<size=112.8%>" + spins + "<space=-0.38em></size> FREE SPINS<line-height=1.202em>\n</line-height>"
+                + "AT THE COST OF <size=112.8%><space=0.3em><cspace=0.052em>" + cost + "</cspace><space=-0.38em></size> ?";
         }
+
 
         internal void SetStoppingState()
         {

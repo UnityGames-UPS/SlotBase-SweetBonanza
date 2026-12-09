@@ -1,8 +1,8 @@
 using System;
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 using DG.Tweening;
+using TMPro;
 
 internal class PopupManager : MonoBehaviour
 {
@@ -16,6 +16,7 @@ internal class PopupManager : MonoBehaviour
 
     [Header("2. Error Popup")]
     [SerializeField] private GameObject errorPopup;
+    [SerializeField] private TMP_Text errorMessageText;
     
     [SerializeField] private Button errorOkButton;
 
@@ -38,12 +39,12 @@ internal class PopupManager : MonoBehaviour
 
     internal static PopupManager Instance { get; private set; }
 
+    private const string DefaultErrorMessage = "Something went wrong. Please restart the game.";
+
     private GameObject currentActivePopup;
     private bool isErrorCritical;
-    private TMP_Text errorOkButtonText;
     private SocketIOManager socketManager;
     private JSFunctCalls jsFunctCalls;
-    private TweenCallback cachedCloseLoading;
 
     private void Awake()
     {
@@ -54,10 +55,8 @@ internal class PopupManager : MonoBehaviour
         }
         Instance = this;
 
-        errorOkButtonText = errorOkButton.GetComponentInChildren<TMP_Text>(true);
         socketManager = UnityEngine.Object.FindFirstObjectByType<SocketIOManager>();
         jsFunctCalls = UnityEngine.Object.FindFirstObjectByType<JSFunctCalls>();
-        cachedCloseLoading = () => CloseLoadingPopup();
 
         SetupButtons();
         HideAllPopups();
@@ -101,7 +100,7 @@ internal class PopupManager : MonoBehaviour
 
     internal void OpenPopup(GameObject popup)
     {
-        if (popup == null) return;
+        if (popup == null || (popup == currentActivePopup && popup.activeSelf)) return;
 
         if (currentActivePopup != null && currentActivePopup != popup)
         {
@@ -126,13 +125,13 @@ internal class PopupManager : MonoBehaviour
             return;
         }
 
+        if (currentActivePopup == popup) currentActivePopup = null;
         AudioManager.Instance?.PlayPopupClose();
         popup.transform.DOKill();
         popup.transform.DOScale(0f, popupScaleDuration * 0.8f).SetEase(Ease.InBack).OnComplete(() =>
         {
             popup.transform.localScale = Vector3.one;
             popup.SetActive(false);
-            if (currentActivePopup == popup) currentActivePopup = null;
             UpdateBackdrop();
             onComplete?.Invoke();
         });
@@ -166,7 +165,8 @@ internal class PopupManager : MonoBehaviour
     // 1. Disconnection
     internal void ShowDisconnectionPopup(string message = null, string heading = null)
     {
-      
+        // An open error popup already explains why the game ends; keep it on screen.
+        if (errorPopup.activeSelf) return;
         OpenPopup(disconnectionPopup);
     }
 
@@ -174,38 +174,25 @@ internal class PopupManager : MonoBehaviour
     internal void ShowErrorPopup(string heading, string message, bool isCritical = false)
     {
         isErrorCritical = isCritical;
-
-        if (errorOkButtonText != null)
-        {
-            errorOkButtonText.text = isCritical ? "Exit Game" : "OKAY";
-        }
-
+        errorMessageText.text = string.IsNullOrWhiteSpace(message) ? DefaultErrorMessage : message;
         OpenPopup(errorPopup);
     }
 
-    internal void ShowServerError(string message = "A server error occurred.") => ShowErrorPopup("Server Error", message, true);
+    internal void ShowServerError(string message = null) => ShowErrorPopup("Server Error", message, true);
+    internal void ShowInsufficientBalanceError() => ShowErrorPopup("Information", "Insufficient balance. Please add funds to continue.");
     internal void ShowAnotherDeviceError() => ShowErrorPopup("Warning", "Logged in from another device.", true);
 
     // 3. Reconnection
-    internal void ShowReconnectionPopup(int currentTry, int maxTries)
-    {
-        OpenPopup(reconnectionPopup);
-    }
+    internal void ShowReconnectionPopup() => OpenPopup(reconnectionPopup);
 
     internal void CloseReconnectionPopup() => ClosePopup(reconnectionPopup);
 
     // 4. Loading
-    internal void ShowLoadingPopup(float duration = 0f)
-    {
-        OpenPopup(loadingPopup);
-        if (duration > 0f)
-        {
-            DOVirtual.DelayedCall(duration, cachedCloseLoading);
-        }
-    }
+    internal void ShowLoadingPopup(float duration = 0f) => OpenPopup(loadingPopup);
 
     internal void CloseLoadingPopup(Action onComplete = null) => ClosePopup(loadingPopup, onComplete);
     internal bool IsLoadingPopupActive() => loadingPopup.activeSelf;
+    internal bool IsAnyPopupOpen => popupParent.activeSelf;
 
     // 5. Exit Game
     internal void ShowExitGamePopup() => OpenPopup(exitGamePopup);

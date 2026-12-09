@@ -12,7 +12,9 @@ namespace SweetBonanza.Service
         internal event Action<double> OnBalanceSyncReceived;
 
         internal abstract void Initialize();
-        internal abstract void RequestSpin(int betIndex, double betAmount, bool isAnteBet, bool isBonusBuy, bool isFreeSpin);
+        /// <summary>True only when a spin request can actually reach the server.</summary>
+        internal abstract bool IsConnected { get; }
+        internal abstract void RequestSpin(int betIndex, int betLevelIndex, double betAmount, bool isAnteBet, bool isBonusBuy, bool isFreeSpin);
 
         protected void RaiseInitDataReceived(InitPayload payload)
         {

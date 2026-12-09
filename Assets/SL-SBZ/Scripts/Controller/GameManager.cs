@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using DG.Tweening;
@@ -26,10 +27,17 @@ namespace SweetBonanza.Controller
         private static readonly WaitForSeconds Wait10 = new WaitForSeconds(1.0f);
         private static readonly WaitForSeconds Wait20 = new WaitForSeconds(2.0f);
 
+        private const string SpinSpeedPrefKey = "settings_spin_speed";
         private readonly GameSession session = new GameSession();
         private double lastDeductedSpinCost;
 
         #region Startup
+
+        private void Awake()
+        {
+            mainView.Bind(session);
+            uiManager.Bind(session);
+        }
 
         private void Start()
         {
@@ -45,8 +53,9 @@ namespace SweetBonanza.Controller
 
         private void ApplyInitialSettings()
         {
-            bool quickSpin = PlayerPrefs.GetInt("settings_quick_spin", 0) == 1;
-            gridView.SetQuickSpinMode(quickSpin);
+            session.SpinSpeed = (SpinSpeed)PlayerPrefs.GetInt(SpinSpeedPrefKey, 0);
+            gridView.SetSpinSpeed(session.SpinSpeed);
+            uiManager.RefreshSpinSpeed();
 
             bool batterySaver = PlayerPrefs.GetInt("settings_battery_saver", 0) == 1;
             ApplyFrameRateSettings(batterySaver);
@@ -85,13 +94,15 @@ namespace SweetBonanza.Controller
             uiManager.OnBetIncreaseClicked += HandleBetIncreaseClicked;
             uiManager.OnBetDecreaseClicked += HandleBetDecreaseClicked;
             uiManager.OnBetMaxClicked += HandleBetMaxClicked;
+            uiManager.OnBetLevelStepped += HandleBetLevelStepped;
+            uiManager.OnCoinValueStepped += HandleCoinValueStepped;
             uiManager.OnBetAmountSelected += HandleBetAmountSelected;
             uiManager.OnAnteBetToggled += HandleAnteBetToggled;
             uiManager.OnBuyFeatureRequested += HandleBuyBonusRequested;
             uiManager.OnBuyFeatureConfirmed += HandleBuyBonusConfirmed;
             uiManager.OnAutoplayStarted += HandleAutoplayStarted;
             uiManager.OnAutoplayStopped += HandleAutoplayStopped;
-            uiManager.OnQuickSpinChanged += HandleQuickSpinChanged;
+            uiManager.OnSpinSpeedChanged += HandleSpinSpeedChanged;
             uiManager.OnBatterySaverChanged += HandleBatterySaverChanged;
             uiManager.OnAmbientMusicChanged += HandleAmbientMusicChanged;
             uiManager.OnSoundFxChanged += HandleSoundFxChanged;
@@ -115,13 +126,15 @@ namespace SweetBonanza.Controller
             uiManager.OnBetIncreaseClicked -= HandleBetIncreaseClicked;
             uiManager.OnBetDecreaseClicked -= HandleBetDecreaseClicked;
             uiManager.OnBetMaxClicked -= HandleBetMaxClicked;
+            uiManager.OnBetLevelStepped -= HandleBetLevelStepped;
+            uiManager.OnCoinValueStepped -= HandleCoinValueStepped;
             uiManager.OnBetAmountSelected -= HandleBetAmountSelected;
             uiManager.OnAnteBetToggled -= HandleAnteBetToggled;
             uiManager.OnBuyFeatureRequested -= HandleBuyBonusRequested;
             uiManager.OnBuyFeatureConfirmed -= HandleBuyBonusConfirmed;
             uiManager.OnAutoplayStarted -= HandleAutoplayStarted;
             uiManager.OnAutoplayStopped -= HandleAutoplayStopped;
-            uiManager.OnQuickSpinChanged -= HandleQuickSpinChanged;
+            uiManager.OnSpinSpeedChanged -= HandleSpinSpeedChanged;
             uiManager.OnBatterySaverChanged -= HandleBatterySaverChanged;
             uiManager.OnAmbientMusicChanged -= HandleAmbientMusicChanged;
             uiManager.OnSoundFxChanged -= HandleSoundFxChanged;
@@ -141,7 +154,6 @@ namespace SweetBonanza.Controller
 
         private void PushBetConfigToUI()
         {
-            uiManager.SetFeatureMultipliers(session.AnteBetMultiplier, session.BuyFeatureCostMultiplier);
             uiManager.SetPaytable(session.Payouts);
             if (session.HasBets)
             {
@@ -151,7 +163,7 @@ namespace SweetBonanza.Controller
 
         private void SetStatusMessage(string message)
         {
-            uiManager.SetStatusMessage(message);
+            mainView.SetStatusMessage(message);
         }
 
         #endregion
@@ -168,7 +180,9 @@ namespace SweetBonanza.Controller
 
             session.Balance = payload.Balance;
             session.AvailableBets = payload.AvailableBets;
-            session.SelectBetIndex(payload.DefaultBetIndex);
+            session.BetLevels = payload.BetLevels;
+            session.BetMultiplier = payload.BetMultiplier;
+            session.SelectBet(payload.DefaultBetIndex, 0);
             session.AnteBetMultiplier = payload.AnteBetMultiplier;
             session.BuyFeatureCostMultiplier = payload.BuyFeatureCostMultiplier;
             session.MaxWinMultiplier = payload.MaxWinMultiplier;
@@ -242,11 +256,11 @@ namespace SweetBonanza.Controller
 
             if (session.Balance < session.EffectiveBet && !session.IsInFreeSpins)
             {
-                SetStatusMessage("INSUFFICIENT BALANCE");
                 if (session.IsAutoplaying)
                 {
                     HandleAutoplayStopped();
                 }
+                PopupManager.Instance.ShowInsufficientBalanceError();
                 // The spin button disables itself on click; give it back because no spin started.
                 mainView.UpdateSpinButtonVisuals();
                 return;
@@ -272,8 +286,19 @@ namespace SweetBonanza.Controller
             gridView.RequestSlamStop();
         }
 
+        // Every spin (button, Space, autoplay, free spins, buy) comes through here.
         private void SendSpinRequest(double betAmount, bool isAnteBet, bool isBonusBuy)
         {
+            // No connection: start nothing - no charge, no animation, no request.
+            if (!backendService.IsConnected)
+            {
+                if (session.IsAutoplaying) HandleAutoplayStopped();
+                session.State = GameState.Idle;
+                mainView.UpdateSpinButtonVisuals();
+                PopupManager.Instance.ShowDisconnectionPopup();
+                return;
+            }
+
             gridView.ResetSlamStop();
             double cost = session.GetSpinCost(betAmount, isAnteBet, isBonusBuy);
             if (!session.IsInFreeSpins)
@@ -285,7 +310,7 @@ namespace SweetBonanza.Controller
             {
                 lastDeductedSpinCost = 0.0;
             }
-            mainView.SetSpinStartedState(session.IsAutoplaying, session.IsInFreeSpins ? session.RemainingFreeSpins : session.RemainingAutoplaySpins);
+            mainView.SetSpinStartedState(session.IsInFreeSpins ? session.RemainingFreeSpins : session.RemainingAutoplaySpins);
             UpdateHUD(true);
 
             if (enableSpinDebugLogs)
@@ -294,34 +319,29 @@ namespace SweetBonanza.Controller
             }
 
             AudioManager.Instance?.PlayReelSpinLoop();
-            backendService.RequestSpin(session.BetIndex, betAmount, isAnteBet, isBonusBuy, session.IsInFreeSpins);
+            backendService.RequestSpin(session.BetIndex, session.BetLevelIndex, betAmount, isAnteBet, isBonusBuy, session.IsInFreeSpins);
         }
 
         #endregion
 
         #region Bet, Ante & Buy Feature
 
-        private void HandleBetIncreaseClicked()
+        private void HandleBetIncreaseClicked() => ApplyBetStep(session.StepTotal, 1);
+        private void HandleBetDecreaseClicked() => ApplyBetStep(session.StepTotal, -1);
+        private void HandleBetLevelStepped(int delta) => ApplyBetStep(session.StepLevel, delta);
+        private void HandleCoinValueStepped(int delta) => ApplyBetStep(session.StepCoin, delta);
+
+        private void ApplyBetStep(Func<int, bool> step, int delta)
         {
             if (!session.IsIdle || !session.HasBets) return;
-            if (session.StepBet(1))
+            if (step(delta))
             {
                 AudioManager.Instance?.PlayBetPlusMinus();
                 UpdateHUD(false);
             }
-            else
+            else if (delta > 0)
             {
                 AudioManager.Instance?.PlayMaxBetReached();
-            }
-        }
-
-        private void HandleBetDecreaseClicked()
-        {
-            if (!session.IsIdle || !session.HasBets) return;
-            if (session.StepBet(-1))
-            {
-                AudioManager.Instance?.PlayBetPlusMinus();
-                UpdateHUD(false);
             }
         }
 
@@ -345,22 +365,22 @@ namespace SweetBonanza.Controller
             if (!session.IsIdle) return;
             session.IsAnteBetActive = !session.IsAnteBetActive;
             AudioManager.Instance?.PlayButton();
-            mainView.SetAnteBetState(session.IsAnteBetActive);
+            mainView.UpdateFeatureButtonsVisualState();
             UpdateHUD(false);
         }
 
         private void HandleBuyBonusRequested()
         {
-            if (!session.IsIdle || session.IsAnteBetActive) return;
+            if (!session.CanBuyFeature) return;
             uiManager.OpenBuyFeatureModal(session.BetAmount);
         }
 
         private void HandleBuyBonusConfirmed()
         {
-            if (!session.IsIdle) return;
+            if (!session.CanBuyFeature) return;
             if (session.Balance < session.BuyFeatureCost)
             {
-                SetStatusMessage("INSUFFICIENT BALANCE FOR BUY FEATURE");
+                PopupManager.Instance.ShowInsufficientBalanceError();
                 return;
             }
 
@@ -592,9 +612,12 @@ namespace SweetBonanza.Controller
 
         #region System Settings Handlers
 
-        private void HandleQuickSpinChanged(bool isOn)
+        private void HandleSpinSpeedChanged(SpinSpeed speed)
         {
-            gridView.SetQuickSpinMode(isOn);
+            session.SpinSpeed = speed;
+            PlayerPrefs.SetInt(SpinSpeedPrefKey, (int)speed);
+            gridView.SetSpinSpeed(speed);
+            uiManager.RefreshSpinSpeed();
         }
 
         private void HandleBatterySaverChanged(bool isOn)
@@ -665,16 +688,6 @@ namespace SweetBonanza.Controller
             Debug.Log(sb.ToString());
         }
 
-#if UNITY_EDITOR
-        private void Update()
-        {
-            if (Input.GetKeyDown(KeyCode.B) && session.IsIdle)
-            {
-                Debug.Log("[DEV TEST] Key B pressed -> Triggering Free Spins Bonus Buy...");
-                HandleBuyBonusConfirmed();
-            }
-        }
-#endif
 
         #endregion
     }
