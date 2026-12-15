@@ -8629,7 +8629,6 @@ MonoBehaviour:
   buyFeatureBetPlusBtn: {fileID: 1488580191}
   buyFeatureBetMinusBtn: {fileID: 1979717414}
   buyFeatureBetDisplayText: {fileID: 295845255}
-  anteBetButton: {fileID: 438694}
   anteBetSlider: {fileID: 1204160086}
   anteBetHandleImage: {fileID: 2090060277}
   anteBetOffSprite: {fileID: -5749270592268262585, guid: b3b4f3cc2529ef84c9561948d2d82bb2, type: 3}

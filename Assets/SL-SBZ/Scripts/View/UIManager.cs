@@ -110,7 +110,6 @@ namespace SweetBonanza.View
         [SerializeField] private TMP_Text buyFeatureBetDisplayText;
 
         [Header("Ante Bet Slider & Sprites")]
-        [SerializeField] private Button anteBetButton;
         [SerializeField] private Slider anteBetSlider;
         [SerializeField] private Image anteBetHandleImage;
         [SerializeField] private Sprite anteBetOffSprite;
@@ -355,7 +354,6 @@ namespace SweetBonanza.View
             anteBetSlider.wholeNumbers = false;
             anteBetSlider.minValue = 0f;
             anteBetSlider.maxValue = 1f;
-            BindClick(anteBetButton, () => OnAnteBetToggled?.Invoke());
             UpdateAnteBetSliderVisuals(false, false);
         }
 
