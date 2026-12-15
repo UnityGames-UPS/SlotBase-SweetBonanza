@@ -341,6 +341,13 @@
       },
       "url": "https://packages.unity.com"
     },
+    "extensions.unity.nondrawinggraphic": {
+      "version": "https://github.com/IvanMurzak/Unity-NonDrawingGraphic.git?path=/Unity-Package/Assets/root",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "17d9e32718316b64dae68d87499c7de6cd9e69bc"
+    },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
       "depth": 0,

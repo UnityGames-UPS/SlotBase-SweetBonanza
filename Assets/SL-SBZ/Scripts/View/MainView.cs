@@ -13,8 +13,6 @@ namespace SweetBonanza.View
         internal event Action OnSpinClicked;
         internal event Action OnStopClicked;
         internal event Action OnAutoplayStopClicked;
-        internal event Action OnBetIncreaseClicked;
-        internal event Action OnBetDecreaseClicked;
         internal event Action OnBuyBonusClicked;
         internal event Action OnAnteBetToggled;
         internal event Action OnSpinStarted;
@@ -32,7 +30,6 @@ namespace SweetBonanza.View
 
         [Header("Texts")]
         [SerializeField] private TMP_Text balanceText;
-        [SerializeField] private TMP_Text currentBetText;
         [SerializeField] private TMP_Text totalWinText;
         [SerializeField] private TMP_Text freeSpinsCountText;
         [SerializeField] private TMP_Text statusBannerText;
@@ -82,7 +79,6 @@ namespace SweetBonanza.View
         // (NaN must not be used here: any comparison against NaN is false and the text would never update.)
         private double lastDisplayedBalance = double.MinValue;
         private double lastDisplayedAnteBet = double.MinValue;
-        private double lastDisplayedEffectiveBet = double.MinValue;
         private double lastTotalWinDisplayed = double.NaN;
         private int lastFeatureVisualMask = -1;
         private bool isCurrentlyNightMode = false;
@@ -103,13 +99,15 @@ namespace SweetBonanza.View
 
         private CanvasGroup buyBonusCanvasGroup;
         private CanvasGroup anteBetCanvasGroup;
-        private RectTransform buyBonusRect;
-        private RectTransform anteBetRect;
+        [SerializeField] private RectTransform buyBonusRect;    // whole Buy Feature block, slides out in free spins
+        [SerializeField] private RectTransform anteBetRect;     // whole Ante Bet block, slides out in free spins
+        [SerializeField] private RectTransform optionButtonsRect; // menu / info / sound buttons, slide out in free spins
         private RectTransform slotFrameContainerRect;
 
         private Vector2 slotFrameDayPos;
         private Vector2 buyButtonDayPos;
         private Vector2 anteButtonDayPos;
+        private Vector2 optionButtonsDayPos;
         private bool dayPositionsCaptured = false;
 
         /// <summary>Captures default Day (base game) anchored positions for slot frame and feature buttons.</summary>
@@ -118,10 +116,9 @@ namespace SweetBonanza.View
             if (dayPositionsCaptured) return;
             slotFrameContainerRect = slotFrameImage.transform.parent as RectTransform ?? slotFrameImage.rectTransform;
             slotFrameDayPos = slotFrameContainerRect != null ? slotFrameContainerRect.anchoredPosition : new Vector2(143.60f, 57f);
-            buyBonusRect = buyBonusButton.GetComponent<RectTransform>();
             buyButtonDayPos = buyBonusRect.anchoredPosition;
-            anteBetRect = anteBetToggleButton.GetComponent<RectTransform>();
             anteButtonDayPos = anteBetRect.anchoredPosition;
+            optionButtonsDayPos = optionButtonsRect.anchoredPosition;
             dayPositionsCaptured = true;
         }
 
@@ -219,8 +216,6 @@ namespace SweetBonanza.View
                 AudioManager.Instance?.PlayAutoplayStop();
                 OnAutoplayStopClicked?.Invoke();
             });
-            betPlusButton.onClick.AddListener(() => OnBetIncreaseClicked?.Invoke());
-            betMinusButton.onClick.AddListener(() => OnBetDecreaseClicked?.Invoke());
             buyBonusButton.onClick.AddListener(() => OnBuyBonusClicked?.Invoke());
             anteBetToggleButton.onClick.AddListener(() => OnAnteBetToggled?.Invoke());
 
@@ -300,21 +295,13 @@ namespace SweetBonanza.View
             if (Math.Abs(balance - lastDisplayedBalance) > 0.0001)
             {
                 lastDisplayedBalance = balance;
-                balanceText.textWrappingMode = TextWrappingModes.NoWrap;
-                balanceText.text = SpriteTextUtility.FormatWithSpriteAsset(balance, balanceText);
+                balanceText.text = $"CREDIT : {SpriteTextUtility.FormatAmount(balance)}";
             }
         }
 
-        /// <summary>Updates the current bet text and the Ante Bet price text. Amounts are computed by the controller.</summary>
-        internal void SetBet(double effectiveBet, double anteBetAmount)
+        /// <summary>Updates the Ante Bet price text. The total bet itself shows in the bottom bar pill (UIManager).</summary>
+        internal void SetAnteBetAmount(double anteBetAmount)
         {
-            if (Math.Abs(effectiveBet - lastDisplayedEffectiveBet) > 0.0001)
-            {
-                lastDisplayedEffectiveBet = effectiveBet;
-                currentBetText.textWrappingMode = TextWrappingModes.NoWrap;
-                currentBetText.text = SpriteTextUtility.FormatWithSpriteAsset(effectiveBet, currentBetText);
-            }
-
             if (Math.Abs(anteBetAmount - lastDisplayedAnteBet) > 0.0001)
             {
                 lastDisplayedAnteBet = anteBetAmount;
@@ -636,8 +623,9 @@ namespace SweetBonanza.View
         {
             // Off while a panel (e.g. BET MULTIPLIER) is open: the panel has its own +/-.
             bool canChangeBet = !isSpinning && !session.IsAutoplaying && !isInFreeSpins && !isBuyFeatureActive && !isModalOpen;
-            betPlusButton.interactable = canChangeBet;
-            betMinusButton.interactable = canChangeBet;
+            // The bottom bar +/- step the total bet: also off at the ends of the bet range.
+            betPlusButton.interactable = canChangeBet && session.HasBets && session.CanStepTotal(1);
+            betMinusButton.interactable = canChangeBet && session.HasBets && session.CanStepTotal(-1);
         }
 
         /// <summary>Updates reel spinning state, toggles bet adjustments, and refreshes button visuals.</summary>
@@ -830,6 +818,10 @@ namespace SweetBonanza.View
                 anteBetRect.DOAnchorPosX(targetX, 0.45f).SetEase(nightMode ? Ease.InBack : Ease.OutBack);
             }
 
+            optionButtonsRect.DOKill();
+            float optionsTargetX = nightMode ? -808f : optionButtonsDayPos.x;
+            optionButtonsRect.DOAnchorPosX(optionsTargetX, 0.45f).SetEase(nightMode ? Ease.InBack : Ease.OutBack);
+
             // 2. Center slot frame to 6 (Night / Free Spins) or 143.60 (Day / Base Game)
             if (slotFrameContainerRect != null)
             {
@@ -888,8 +880,9 @@ namespace SweetBonanza.View
             }
             if (backgroundImage != null) backgroundImage.DOKill();
             if (statusBannerText != null) statusBannerText.transform.DOKill();
-            if (buyBonusButton != null) buyBonusButton.transform.DOKill();
-            if (anteBetToggleButton != null) anteBetToggleButton.transform.DOKill();
+            if (buyBonusRect != null) buyBonusRect.DOKill();
+            if (anteBetRect != null) anteBetRect.DOKill();
+            if (optionButtonsRect != null) optionButtonsRect.DOKill();
             if (spinButton != null) spinButton.transform.DOKill();
             if (autoSpinStopButton != null) autoSpinStopButton.transform.DOKill();
             if (autoSpinRemainingText != null) autoSpinRemainingText.transform.DOKill();
