@@ -203,10 +203,10 @@ internal class PopupManager : MonoBehaviour
         if (socketManager != null) socketManager.CloseSocket();
         else if (jsFunctCalls != null) jsFunctCalls.SendCustomMessage("OnExit");
 
+        // The platform closes the game when it gets "OnExit". Application.Quit() would freeze the
+        // WebGL canvas before that, so it is only used to stop Play mode in the editor.
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
-#else
-        Application.Quit();
 #endif
     }
 

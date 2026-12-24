@@ -1,8 +1,13 @@
 mergeInto(LibraryManager.library, {
-    // Outbound: Unity -> iframe host, as { type, data } via window.parent.postMessage.
+    // Outbound: Unity -> host. New iframe host listens for { type, data } via postMessage;
+    // the current lobby still uses window.parent.dispatchReactUnityEvent (same as Future Fortune).
     SendPostMessage: function (messagePtr) {
       var message = UTF8ToString(messagePtr);
-      if (typeof window !== "undefined" && window.parent && typeof window.parent.postMessage === "function") {
+      if (typeof window === "undefined" || !window.parent) return;
+      if (typeof window.parent.dispatchReactUnityEvent === "function") {
+        window.parent.dispatchReactUnityEvent(message);
+      }
+      if (window.parent !== window && typeof window.parent.postMessage === "function") {
         window.parent.postMessage({ type: message, data: {} }, "*");
       }
     },

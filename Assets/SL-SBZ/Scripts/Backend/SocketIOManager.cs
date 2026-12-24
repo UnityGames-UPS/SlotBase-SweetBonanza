@@ -495,6 +495,7 @@ internal class SocketIOManager : MonoBehaviour
         }
 
         isConnected = false;
+        isInitialized = false;
         socketSetupStarted = false;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
