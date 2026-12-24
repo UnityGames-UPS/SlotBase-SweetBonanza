@@ -1,11 +1,10 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using DG.Tweening;
 
-internal class SpinButtonHoverGlow : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+/// <summary>Idle wobble on the spin button. The hover glow is the Button's own sprite swap.</summary>
+internal class SpinButtonHoverGlow : MonoBehaviour
 {
-    [SerializeField] private RectTransform glowRect;
     [SerializeField] private RectTransform spinRect;
 
     private static readonly WaitForSeconds Wait5 = new WaitForSeconds(5f);
@@ -18,8 +17,6 @@ internal class SpinButtonHoverGlow : MonoBehaviour, IPointerEnterHandler, IPoint
     private void Awake()
     {
         cachedResetRect = ResetSpinRect;
-
-        glowRect.gameObject.SetActive(false);
         initialAnchorPos = spinRect.anchoredPosition;
     }
 
@@ -40,16 +37,6 @@ internal class SpinButtonHoverGlow : MonoBehaviour, IPointerEnterHandler, IPoint
 
         KillTweens();
         ResetSpinRect();
-    }
-
-    void IPointerEnterHandler.OnPointerEnter(PointerEventData eventData)
-    {
-        glowRect.gameObject.SetActive(true);
-    }
-
-    void IPointerExitHandler.OnPointerExit(PointerEventData eventData)
-    {
-        glowRect.gameObject.SetActive(false);
     }
 
     /// <summary>Loops the attractive shake & rotation wiggle every 3 seconds.</summary>

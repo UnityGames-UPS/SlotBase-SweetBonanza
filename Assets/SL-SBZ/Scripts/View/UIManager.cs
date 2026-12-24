@@ -75,6 +75,7 @@ namespace SweetBonanza.View
 
         [Header("3. Sound Settings Modal")]
         [SerializeField] private GameObject soundSettingsPanel;
+        [SerializeField] private Button soundPanelCloseArea;    // transparent full-screen area behind the box: tap outside closes
         [SerializeField] private Button buttonOpenSound;
         [SerializeField] private Slider masterVolumeSlider;
         [SerializeField] private Button buttonSoundMute;
@@ -82,6 +83,8 @@ namespace SweetBonanza.View
         [SerializeField] private TMP_Text soundVolumeText;
         [SerializeField] private Sprite speakerAudibleSprite;
         [SerializeField] private Sprite speakerMutedSprite;
+        [SerializeField] private Sprite speakerAudibleHoverSprite;
+        [SerializeField] private Sprite speakerMutedHoverSprite;
 
         [Header("Sound Slider Sprites (Green Active / Red Muted)")]
         [SerializeField] private Image soundTrackLineImage;
@@ -107,7 +110,6 @@ namespace SweetBonanza.View
         [SerializeField] private TMP_Text buyFeatureBetDisplayText;
 
         [Header("Ante Bet Slider & Sprites")]
-        [SerializeField] private Button anteBetButton;
         [SerializeField] private Slider anteBetSlider;
         [SerializeField] private Image anteBetHandleImage;
         [SerializeField] private Sprite anteBetOffSprite;
@@ -251,6 +253,7 @@ namespace SweetBonanza.View
 
             // Sound
             BindClick(buttonOpenSound, ToggleSoundSettings);
+            BindClick(soundPanelCloseArea, CloseCurrentPanel);
             float savedVol = PlayerPrefs.GetFloat("settings_master_volume", 0.5f);
             if (savedVol <= 0.001f) savedVol = 0.5f;
             lastNonZeroVolume = savedVol;
@@ -334,8 +337,6 @@ namespace SweetBonanza.View
             mainView.OnStopClicked += () => OnStopClicked?.Invoke();
             mainView.OnAutoplayStopClicked += () => OnAutoplayStopped?.Invoke();
             mainView.OnSpinStopped += () => OnSpinStopped?.Invoke();
-            mainView.OnBetIncreaseClicked += OpenBetAdjustmentModal;
-            mainView.OnBetDecreaseClicked += OpenBetAdjustmentModal;
             mainView.OnAnteBetToggled += () => OnAnteBetToggled?.Invoke();
             mainView.OnBuyBonusClicked += () => OnBuyFeatureRequested?.Invoke();
 
@@ -353,7 +354,6 @@ namespace SweetBonanza.View
             anteBetSlider.wholeNumbers = false;
             anteBetSlider.minValue = 0f;
             anteBetSlider.maxValue = 1f;
-            BindClick(anteBetButton, () => OnAnteBetToggled?.Invoke());
             UpdateAnteBetSliderVisuals(false, false);
         }
 
@@ -586,6 +586,11 @@ namespace SweetBonanza.View
             if (buttonSoundMute.image != null && speakerSprite != null) buttonSoundMute.image.sprite = speakerInPanelSprite;
             if (buttonOpenSound.image != null && speakerSprite != null) buttonOpenSound.image.sprite = speakerSprite;
 
+            // Hover glow follows the mute state too.
+            SpriteState openSoundState = buttonOpenSound.spriteState;
+            openSoundState.highlightedSprite = isMuted ? speakerMutedHoverSprite : speakerAudibleHoverSprite;
+            buttonOpenSound.spriteState = openSoundState;
+
             // Fill Area (Turn Red when muted, Green when unmuted)
             Sprite targetLine = isMuted ? volumeLineRedSprite : volumeLineGreenSprite;
             if (targetLine != null)
@@ -635,7 +640,7 @@ namespace SweetBonanza.View
         internal void OpenBetAdjustmentModal()
         {
             UpdateBetAdjustmentDisplay(session.BetAmount, session.IsAnteBetActive);
-            OpenModal(betAdjustmentPanel);
+            //OpenModal(betAdjustmentPanel);
         }
 
         internal void UpdateBetAdjustmentDisplay(double baseBet, bool anteBet)
@@ -653,8 +658,6 @@ namespace SweetBonanza.View
             bool canLower = session.CanStepTotal(-1);
             bool canRaise = session.CanStepTotal(1);
 
-            SetStepButton(buttonDecreaseTotalBet, canLower);
-            SetStepButton(buttonIncreaseTotalBet, canRaise);
             SetStepButton(buttonSystemSettingDecreaseBet, canLower);
             SetStepButton(buttonSystemSettingIncreaseBet, canRaise);
             SetStepButton(buyFeatureBetMinusBtn, canLower);
@@ -674,11 +677,8 @@ namespace SweetBonanza.View
 
         private void RefreshBetAdjustmentTexts(double baseBet)
         {
-            double effectiveTotalBet = session.IsAnteBetActive ? baseBet * session.AnteBetMultiplier : baseBet;
-
             betCoinsText.text = session.BetLevels[session.BetLevelIndex].ToString();
             coinValueText.text = SpriteTextUtility.FormatAmount(session.AvailableBets[session.BetIndex]);
-            totalBetAmountText.text = SpriteTextUtility.FormatAmount(effectiveTotalBet);
             UpdateSettingsBetText(baseBet);
         }
 
@@ -1054,12 +1054,13 @@ namespace SweetBonanza.View
 
             UpdateAnteBetSliderVisuals(isAnteBet);
             UpdateSettingsBetText(bet);
+            totalBetAmountText.text = $"TOTAL BET : {SpriteTextUtility.FormatAmount(isAnteBet ? bet * session.AnteBetMultiplier : bet)}";
             if (betAdjustmentPanel.activeSelf) UpdateBetAdjustmentDisplay(bet, isAnteBet);
             else RefreshBetStepButtons();
 
             mainView.SetBalance(balance);
             double anteBetAmount = bet * session.AnteBetMultiplier;
-            mainView.SetBet(isAnteBet ? anteBetAmount : bet, anteBetAmount);
+            mainView.SetAnteBetAmount(anteBetAmount);
             mainView.SetWin(0);
             mainView.SetSpinButtonInteractable(!isSpinning);
         }

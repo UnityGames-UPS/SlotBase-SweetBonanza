@@ -80,6 +80,7 @@ internal class SocketIOManager : MonoBehaviour
         if (JSManager != null)
         {
             JSManager.RegisterVisibilityListener(gameObject.name);
+            JSManager.RegisterAuthTokenListener(gameObject.name); // listen for host's TokenReceived before asking
             JSManager.SendCustomMessage("authToken");
         }
 #else
